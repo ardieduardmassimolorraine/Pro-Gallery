@@ -19,6 +19,7 @@ jobs:
           fetch-depth: 0
 
       - name: Import the uploaded project ZIP
+        id: import
         shell: bash
         run: |
           if [[ -f ProGallery-GitHub-ready.zip ]]; then
@@ -30,32 +31,41 @@ jobs:
             git add -A
             git commit -m "Import complete Pro Gallery Android source [skip ci]"
             git push origin "HEAD:${GITHUB_REF_NAME}"
-          elif [[ ! -f app/build.gradle.kts ]]; then
-            echo "Missing source. Upload ProGallery-GitHub-ready.zip to the repository root."
-            exit 1
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [[ -f app/build.gradle.kts ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Repository ready. Upload ProGallery-GitHub-ready.zip to the repository root to import and build the app."
           fi
 
       - name: Set up JDK 17
+        if: steps.import.outputs.ready == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
+        if: steps.import.outputs.ready == 'true'
         uses: android-actions/setup-android@v3
 
       - name: Install Android SDK packages
+        if: steps.import.outputs.ready == 'true'
         run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
 
       - name: Set up Gradle 8.9
+        if: steps.import.outputs.ready == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
       - name: Compile debug APK
+        if: steps.import.outputs.ready == 'true'
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK artifact
+        if: steps.import.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ProGallery-APK
@@ -63,6 +73,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish APK release
+        if: steps.import.outputs.ready == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: pro-gallery-${{ github.run_number }}
