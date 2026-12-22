@@ -159,20 +159,8 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
                 }
             } else key(cur.path) {
                 var origin by remember { mutableStateOf(Offset.Zero) }
-                Box(Modifier.fillMaxSize().onGloballyPositioned { if (offset.value == Offset.Zero) origin = it.positionInRoot() }) {
-                    Box(
-                        Modifier.fillMaxSize()
-                            .graphicsLayer {
-                                translationX = offset.value.x
-                                translationY = offset.value.y
-                                rotationZ = offset.value.x / 45f
-                                // se encoge al bajar hacia las carpetas
-                                val s = 1f - (offset.value.y / 1400f).coerceIn(0f, 0.6f)
-                                scaleX = s; scaleY = s
-                                alpha = if (hover != null) 0.85f else 1f
-                            }
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                Box(
+                    Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }
                             .pointerInput(Unit) {
                                 var start = Offset.Zero
                                 var total = Offset.Zero
@@ -196,6 +184,20 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
                                     scope.launch { offset.snapTo(total) }
                                 }
                             }
+                ) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                translationX = offset.value.x
+                                translationY = offset.value.y
+                                rotationZ = offset.value.x / 45f
+                                // se encoge al bajar hacia las carpetas
+                                val s = 1f - (offset.value.y / 1400f).coerceIn(0f, 0.6f)
+                                scaleX = s; scaleY = s
+                                alpha = if (hover != null) 0.85f else 1f
+                            }
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
                     ) {
                         Photo(cur, Modifier.fillMaxSize(), full = true)
                         if (cur.isVideo) Icon(Icons.Default.PlayCircle, null, Modifier.align(Alignment.Center).size(72.dp), tint = Color.White)

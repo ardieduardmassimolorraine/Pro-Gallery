@@ -227,8 +227,10 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
 
         override fun onBindViewHolder(h: Holder, position: Int) {
             val e = entries[position]
-            val lp = h.itemView.layoutParams
-            if (lp is StaggeredGridLayoutManager.LayoutParams) lp.isFullSpan = e !is Entry.Item
+            if (mode == MODE_MOSAIC) {
+                h.itemView.layoutParams = StaggeredGridLayoutManager.LayoutParams(-1, h.itemView.layoutParams?.height ?: -2)
+                    .apply { isFullSpan = e !is Entry.Item }
+            }
             when (e) {
                 is Entry.Header -> (h.itemView as TextView).text = e.title
                 is Entry.Memories -> bindMemories(h.itemView as RecyclerView, e.list)

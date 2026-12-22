@@ -624,7 +624,7 @@ fun VideoPage(m: Media, active: Boolean, controller: Player?, inPip: Boolean, on
     ) {
         if (active && controller != null) {
             AndroidView(
-                modifier = Modifier.fillMaxSize().padding(bottom = if (inPip) 0.dp else 92.dp),
+                modifier = Modifier.fillMaxSize().then(if (inPip) Modifier else Modifier.navigationBarsPadding().padding(bottom = 96.dp)),
                 factory = { c ->
                     PlayerView(c).apply {
                         useController = true

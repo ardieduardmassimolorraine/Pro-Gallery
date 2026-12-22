@@ -138,6 +138,10 @@ fun HomeScreen(vm: GalleryVM) {
                 if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
             }
         }
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)))
+        )
         Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) {
             if (sel.active) SelectionActions(vm, sel, shown, if (tab == 4) 1 else 0) else NavPill(tab) { tab = it }
         }
