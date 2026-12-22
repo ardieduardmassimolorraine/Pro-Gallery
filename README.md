@@ -5,8 +5,8 @@ Galería Android 100% local (sin nube, sin internet). Kotlin + Jetpack Compose.
 ## Cómo obtener el APK
 1. Sube TODO el contenido de esta carpeta a tu repositorio (incluida la carpeta `.github`).
 2. En GitHub entra a **Actions → Build APK** (se ejecuta solo al subir; también con "Run workflow").
-3. Cuando termine (unos 5-8 min), descarga `app-debug.apk` desde **Releases** (a la derecha en la página del repo) o desde el artefacto `ProGallery-APK` del workflow.
-4. Instálalo en el teléfono (Android 11 o superior) y concede los permisos.
+3. Cuando termine (unos 5-8 min), descarga `ProGallery.apk` desde **Releases** (a la derecha en la página del repo) o desde el artefacto `ProGallery-APK` del workflow.
+4. Instálalo en el teléfono (Android 9 o superior) y concede los permisos.
 
 ## Funciones
 - Secciones: Todo, Fotos, Videos, Álbumes, Bóveda · buscador arriba a la derecha

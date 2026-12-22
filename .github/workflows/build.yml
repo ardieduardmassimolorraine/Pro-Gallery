@@ -20,16 +20,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
+      - name: Conservar la misma firma entre compilaciones
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: progallery-firma-v1
       - name: Compilar APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          gradle lintDebug assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk ProGallery.apk
       - name: Guardar APK como artefacto
         uses: actions/upload-artifact@v4
         with:
           name: ProGallery-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ProGallery.apk
       - name: Publicar en Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Pro Gallery build ${{ github.run_number }}
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: ProGallery.apk

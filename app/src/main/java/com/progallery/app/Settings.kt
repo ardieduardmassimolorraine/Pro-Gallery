@@ -4,7 +4,6 @@ package com.progallery.app
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Environment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -119,15 +118,15 @@ fun SettingsScreen(vm: GalleryVM) {
             }
 
             Title("Permisos")
-            val all = Environment.isExternalStorageManager()
+            val all = hasFullAccess(ctx)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (all) "Acceso a todos los archivos: concedido" else "Acceso a todos los archivos: falta", Modifier.weight(1f))
-                if (!all) TextButton(onClick = {
+                if (!all && android.os.Build.VERSION.SDK_INT >= 30) TextButton(onClick = {
                     ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + ctx.packageName)))
                 }) { Text("Conceder") }
             }
             Spacer(Modifier.height(24.dp))
-            Text("Pro Gallery 1.0", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text("Pro Gallery 1.1", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         }
     }
 

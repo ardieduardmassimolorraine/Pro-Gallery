@@ -9,7 +9,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.provider.Settings
 import android.util.Rational
 import androidx.activity.ComponentActivity
@@ -29,7 +28,7 @@ class MainActivity : ComponentActivity() {
 
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         checkAccess()
-        if (hasMedia() && !Environment.isExternalStorageManager()) openAllFiles()
+        if (Build.VERSION.SDK_INT >= 30 && hasMedia() && !hasFullAccess(this)) openAllFiles()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,7 +58,7 @@ class MainActivity : ComponentActivity() {
         else granted(Manifest.permission.READ_EXTERNAL_STORAGE)
 
     private fun checkAccess() {
-        val ok = hasMedia() && Environment.isExternalStorageManager()
+        val ok = hasMedia() && hasFullAccess(this)
         vm.permission = ok
         if (ok) vm.refresh()
     }
@@ -73,14 +72,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestAccess() {
-        if (!hasMedia()) {
+        if (!hasMedia() || (Build.VERSION.SDK_INT < 30 && !hasFullAccess(this))) {
             val perms = if (Build.VERSION.SDK_INT >= 33) {
                 arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.POST_NOTIFICATIONS)
             } else {
-                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
             }
             permLauncher.launch(perms)
-        } else if (!Environment.isExternalStorageManager()) {
+        } else if (Build.VERSION.SDK_INT >= 30 && !hasFullAccess(this)) {
             openAllFiles()
         }
     }
