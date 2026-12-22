@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalLayoutApi::class)
 
 package com.progallery.app
 
@@ -7,126 +7,94 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(vm: GalleryVM) {
     val ctx = LocalContext.current
     var pinDialog by remember { mutableStateOf(false) }
+    val photos = vm.all.filter { !it.isVideo }
+    val videos = vm.all.filter { it.isVideo }
+    val ps = photos.sumOf { it.size }
+    val vs = videos.sumOf { it.size }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(Icons.Default.ArrowBack, "Atrás") } },
-                title = { Text("Ajustes") }
-            )
-        }
-    ) { pad ->
-        Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Title("Tema")
-            AppThemes.chunked(4).forEachIndexed { r, row ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    row.forEachIndexed { c, t ->
-                        val idx = r * 4 + c
-                        val on = vm.themeIndex == idx
-                        Column(Modifier.weight(1f).clickable { vm.updateTheme(idx) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                Modifier.size(46.dp).clip(CircleShape).background(t.accent)
-                                    .border(if (on) 3.dp else 1.dp, if (on) Color.White else Color(0xFF444444), CircleShape)
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(t.name, fontSize = 11.sp, color = if (on) t.accent else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+        Header("Ajustes", "Galería Pro 2.0", back = { vm.pop() }) {}
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).navigationBarsPadding()) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Accent).padding(20.dp)) {
+                Text("Tu galería ocupa", color = Color(0xCCFFFFFF), fontSize = 13.sp)
+                Text(fmtSize(ps + vs), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+                val frac = if (ps + vs > 0) ps.toFloat() / (ps + vs) else 0.5f
+                Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).clip(CircleShape).background(Color(0x55000000))) {
+                    Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Color.White))
+                }
+                Text("${photos.size} fotos (${fmtSize(ps)})  ·  ${videos.size} videos (${fmtSize(vs)})", color = Color.White, fontSize = 12.sp)
+            }
+
+            Card("Color de la app") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
+                    AppThemes.forEachIndexed { i, t ->
+                        Box(
+                            Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(t.accent, t.accent2)))
+                                .border(if (vm.themeIndex == i) 3.dp else 0.dp, if (vm.themeIndex == i) Color.White else Color.Transparent, CircleShape)
+                                .clickable { vm.updateTheme(i) },
+                            contentAlignment = Alignment.Center
+                        ) { if (vm.themeIndex == i) Icon(Icons.Default.Check, t.name, tint = Color.White) }
                     }
                 }
             }
 
-            Title("Miniaturas por fila: ${vm.columns}")
-            Slider(value = vm.columns.toFloat(), onValueChange = { vm.updateColumns(it.roundToInt()) }, valueRange = 1f..6f, steps = 4)
-            Text("También puedes pellizcar la cuadrícula para cambiar el tamaño.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-            Title("Videos")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Seguir reproduciendo con la pantalla apagada")
-                    Text("Si lo apagas, el video se pausa al salir de la app.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Card("Vista") {
+                Item(Icons.Default.GridView, "Estilo", listOf("Cuadrícula", "Mosaico", "Lista")[vm.viewMode.coerceIn(0, 2)]) {
+                    vm.updateViewMode((vm.viewMode + 1) % 3)
                 }
-                Switch(checked = vm.bgPlay, onCheckedChange = { vm.updateBgPlay(it) })
+                Item(Icons.Default.ViewColumn, "Columnas", "${vm.columns}  ·  también puedes pellizcar") {
+                    vm.updateColumns(if (vm.columns >= 6) 2 else vm.columns + 1)
+                }
             }
 
-            Title("Bóveda")
-            Text(
-                "Los archivos ocultos se mueven a la carpeta .ProGalleryVault de tu almacenamiento (con .nomedia). " +
-                    "Si desinstalas la app NO se borran, y desde la bóveda los puedes mostrar de nuevo en su carpeta original.",
-                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (vm.pinSet) "PIN activado" else "Sin PIN", Modifier.weight(1f))
-                if (vm.pinSet) TextButton(onClick = { vm.setPin(null) }) { Text("Quitar PIN") }
-                TextButton(onClick = { pinDialog = true }) { Text(if (vm.pinSet) "Cambiar" else "Crear PIN") }
+            Card("Reproducción") {
+                Item(Icons.Default.Headphones, "Seguir sonando con pantalla apagada", null, { Switch(vm.bgPlay, { vm.updateBgPlay(it) }) }) {
+                    vm.updateBgPlay(!vm.bgPlay)
+                }
             }
 
-            Title("Papelera")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Lo que elimines se guarda 30 días antes de borrarse (${vm.trash.size} archivos ahora).", Modifier.weight(1f))
-                TextButton(onClick = { vm.push(Screen.Trash) }) { Text("Abrir") }
+            Card("Privacidad y limpieza") {
+                Item(Icons.Default.Lock, "PIN de la bóveda", if (vm.pinSet) "Activado · toca para cambiar" else "Sin PIN · toca para crear") { pinDialog = true }
+                if (vm.pinSet) Item(Icons.Default.LockOpen, "Quitar PIN", null) { vm.setPin(null) }
+                Item(Icons.Default.Delete, "Papelera", "${vm.trash.size} archivos · se borran a los 30 días") { vm.push(Screen.Trash) }
             }
 
-            Title("Permisos")
-            val all = hasFullAccess(ctx)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (all) "Acceso a todos los archivos: concedido" else "Acceso a todos los archivos: falta", Modifier.weight(1f))
-                if (!all && android.os.Build.VERSION.SDK_INT >= 30) TextButton(onClick = {
-                    ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + ctx.packageName)))
-                }) { Text("Conceder") }
+            Card("Permisos") {
+                val all = hasFullAccess(ctx)
+                Item(Icons.Default.VerifiedUser, "Acceso a tus archivos", if (all) "Concedido" else "Falta · toca para conceder") {
+                    val action = if (!all && android.os.Build.VERSION.SDK_INT >= 30) android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION
+                    else android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                    ctx.startActivity(Intent(action, Uri.parse("package:" + ctx.packageName)))
+                }
             }
-            Spacer(Modifier.height(24.dp))
-            Text("Pro Gallery 1.1", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(28.dp))
         }
     }
 
@@ -144,15 +112,28 @@ fun SettingsScreen(vm: GalleryVM) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
                 )
             },
-            confirmButton = {
-                TextButton(enabled = pin.length >= 4, onClick = { vm.setPin(pin); pinDialog = false }) { Text("Guardar") }
-            },
+            confirmButton = { TextButton(enabled = pin.length >= 4, onClick = { vm.setPin(pin); pinDialog = false }) { Text("Guardar") } },
             dismissButton = { TextButton(onClick = { pinDialog = false }) { Text("Cancelar") } }
         )
     }
 }
 
 @Composable
-private fun Title(text: String) {
-    Text(text, Modifier.padding(top = 22.dp, bottom = 8.dp), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Text(title, Modifier.padding(start = 8.dp, top = 22.dp, bottom = 8.dp), fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant), content = content)
+}
+
+@Composable
+private fun Item(icon: ImageVector, title: String, sub: String?, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, fontSize = 15.sp)
+            if (sub != null) Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (trailing != null) trailing() else Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

@@ -23,7 +23,16 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Slideshow
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -38,7 +47,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -93,7 +101,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -106,8 +113,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -115,9 +120,6 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.size.Size
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -194,8 +196,17 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         }
     }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        if (!vm.bgPlay && !vm.inPip) controller?.pause()
+    DisposableEffect(controller) {
+        vm.onBackground = { controller?.pause() }
+        onDispose { vm.onBackground = null }
+    }
+
+    var slideshow by remember { mutableStateOf(false) }
+    LaunchedEffect(slideshow, pager.currentPage) {
+        if (slideshow) {
+            kotlinx.coroutines.delay(3000)
+            if (pager.currentPage < list.size - 1) pager.animateScrollToPage(pager.currentPage + 1) else slideshow = false
+        }
     }
 
     LaunchedEffect(chrome) {
@@ -212,29 +223,43 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
     BackHandler { if (panel) panel = false else vm.pop() }
 
     val st = if (store == 2) Trash else Vault
+    var more by remember { mutableStateOf(false) }
+    val fav = m.path in vm.favorites
     val actions: List<Act> = if (store != 0) {
         listOf(
             Act(Icons.Default.Restore, "Restaurar") { vm.restore(listOf(m), st) { n -> if (n > 0) list.remove(m) } },
             Act(Icons.Default.Delete, "Eliminar") { dialog = "delete" }
         )
-    } else buildList {
-        add(Act(Icons.Default.Share, "Compartir") { shareMedia(ctx, listOf(m)) })
-        add(Act(Icons.Default.Edit, "Editar") {
+    } else listOf(
+        Act(Icons.Default.Share, "Enviar") { shareMedia(ctx, listOf(m)) },
+        Act(if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorito") { vm.toggleFavorite(listOf(m.path)) },
+        Act(Icons.Default.Edit, "Editar") {
             if (m.isVideo) openExternal(ctx, m, Intent.ACTION_EDIT, "Editar con") else vm.push(Screen.Editor(m))
-        })
+        },
+        Act(Icons.Default.Delete, "Eliminar") { vm.delete(listOf(m)) { n -> if (n > 0) list.remove(m) } },
+        Act(Icons.Default.MoreHoriz, "Más") { more = true }
+    )
+    val extras: List<Act> = buildList {
+        if (!m.isVideo) add(Act(Icons.Default.Wallpaper, "Fondo") { dialog = "wall" })
+        add(Act(Icons.Default.Folder, "Guardar en") { panel = true })
         add(Act(Icons.Default.VisibilityOff, "Ocultar") { vm.hide(listOf(m)) { n -> if (n > 0) list.remove(m) } })
-        add(Act(Icons.Default.Delete, "Papelera") { vm.delete(listOf(m)) { n -> if (n > 0) list.remove(m) } })
-        add(Act(Icons.Default.Folder, "Ordenar") { panel = !panel })
+        add(Act(Icons.Default.Slideshow, "Presentación") { slideshow = true; chrome = false })
         add(Act(Icons.Default.DriveFileMove, "Mover a") { dialog = "move" })
         add(Act(Icons.Default.ContentCopy, "Copiar a") { dialog = "copy" })
-        add(Act(Icons.Default.Save, "Guardar") { vm.saveCopy(m) })
+        add(Act(Icons.Default.Save, "Duplicar") { vm.saveCopy(m) })
         if (!m.isVideo) {
-            add(Act(Icons.Default.Wallpaper, "Fondo") { dialog = "wall" })
             add(Act(Icons.Default.PhotoSizeSelectLarge, "Tamaño") { dialog = "resize" })
             add(Act(Icons.Default.PushPin, "Establecer") { openExternal(ctx, m, Intent.ACTION_ATTACH_DATA, "Establecer como") })
         }
         add(Act(Icons.Default.OpenInNew, "Abrir con") { openExternal(ctx, m, Intent.ACTION_VIEW, "Abrir con") })
         add(Act(Icons.Default.DriveFileRenameOutline, "Renombrar") { dialog = "rename" })
+        add(Act(Icons.Default.Info, "Detalles") { dialog = "info" })
+    }
+
+    if (more) ModalBottomSheet(onDismissRequest = { more = false }, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
+        LazyVerticalGrid(columns = GridCells.Fixed(4), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp)) {
+            gridItems(extras) { a -> ActionButton(Act(a.icon, a.label) { more = false; a.onClick() }) }
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -249,7 +274,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                 if (pm.isVideo) {
                     VideoPage(pm, active = page == pager.currentPage, controller = controller, inPip = vm.inPip, onChrome = { chrome = it })
                 } else {
-                    ZoomableImage(pm, onZoom = { if (page == pager.currentPage) zoomed = it }, onTap = { chrome = !chrome })
+                    ZoomableImage(pm, onZoom = { if (page == pager.currentPage) zoomed = it }, onTap = { if (slideshow) slideshow = false; chrome = !chrome }, onDismiss = { vm.pop() })
                 }
             }
         }
@@ -270,7 +295,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                 IconButton(onClick = { vm.pop() }) { Icon(Icons.Default.ArrowBack, "Atrás", tint = Color.White) }
                 Column(Modifier.weight(1f)) {
                     Text(m.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
-                    Text("${pager.currentPage + 1} / ${list.size}", color = Color(0xFFBBBBBB), fontSize = 12.sp)
+                    Text(SimpleDateFormat("d MMM yyyy · HH:mm", Locale("es")).format(Date(m.date)) + "  ·  ${pager.currentPage + 1}/${list.size}", color = Color(0xFFBBBBBB), fontSize = 12.sp)
                 }
                 if (m.isVideo) {
                     IconButton(onClick = { (activity as? MainActivity)?.enterPip() }) {
@@ -287,14 +312,14 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            LazyRow(
+            Row(
                 Modifier.fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
                     .navigationBarsPadding()
-                    .padding(top = 16.dp, bottom = 4.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp)
+                    .padding(top = 16.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                items(actions) { a -> ActionButton(a) }
+                actions.forEach { ActionButton(it) }
             }
         }
 
@@ -394,7 +419,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
 @Composable
 fun ActionButton(a: Act) {
     Column(
-        Modifier.width(74.dp).clip(RoundedCornerShape(12.dp)).clickable { a.onClick() }.padding(vertical = 6.dp),
+        Modifier.width(72.dp).clip(RoundedCornerShape(14.dp)).clickable { a.onClick() }.padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(a.icon, a.label, tint = Color.White, modifier = Modifier.size(26.dp))
@@ -448,8 +473,8 @@ fun QuickSortPanel(vm: GalleryVM, onPick: (String) -> Unit, onNew: () -> Unit, o
 // ---------------------------------------------------------------- Imagen con zoom
 
 @Composable
-fun ZoomableImage(m: Media, onZoom: (Boolean) -> Unit, onTap: () -> Unit) {
-    val ctx = LocalContext.current
+fun ZoomableImage(m: Media, onZoom: (Boolean) -> Unit, onTap: () -> Unit, onDismiss: () -> Unit) {
+    var pull by remember { mutableFloatStateOf(0f) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var box by remember { mutableStateOf(IntSize.Zero) }
@@ -458,6 +483,24 @@ fun ZoomableImage(m: Media, onZoom: (Boolean) -> Unit, onTap: () -> Unit) {
         Modifier
             .fillMaxSize()
             .onSizeChanged { box = it }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var dx = 0f
+                    var dy = 0f
+                    var active = false
+                    do {
+                        val ev = awaitPointerEvent()
+                        if (ev.changes.size > 1 || scale > 1f) { pull = 0f; return@awaitEachGesture }
+                        val c = ev.changes.first()
+                        dx += c.position.x - c.previousPosition.x
+                        dy += c.position.y - c.previousPosition.y
+                        if (!active && dy > 30f && dy > abs(dx) * 1.5f) active = true
+                        if (active) { pull = dy.coerceAtLeast(0f); c.consume() }
+                    } while (ev.changes.any { it.pressed })
+                    if (pull > size.height * 0.16f) onDismiss() else pull = 0f
+                }
+            }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onTap() },
@@ -490,15 +533,14 @@ fun ZoomableImage(m: Media, onZoom: (Boolean) -> Unit, onTap: () -> Unit) {
                 }
             }
     ) {
-        AsyncImage(
-            model = ImageRequest.Builder(ctx).data(m.uri).size(Size(2400, 2400)).build(),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
+        Photo(
+            m, full = true,
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 scaleX = scale
                 scaleY = scale
                 translationX = offset.x
-                translationY = offset.y
+                translationY = offset.y + pull
+                alpha = 1f - (pull / 1500f).coerceIn(0f, 0.6f)
             }
         )
     }
@@ -597,7 +639,7 @@ fun VideoPage(m: Media, active: Boolean, controller: Player?, inPip: Boolean, on
                 onRelease = { it.player = null }
             )
         } else {
-            AsyncImage(m.uri, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            Photo(m, Modifier.fillMaxSize(), full = true)
             Icon(Icons.Default.PlayArrow, null, Modifier.align(Alignment.Center).size(64.dp), tint = Color.White)
         }
         hud?.let { text ->

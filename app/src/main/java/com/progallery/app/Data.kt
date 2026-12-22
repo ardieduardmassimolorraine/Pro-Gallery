@@ -24,7 +24,9 @@ data class Media(
     val isVideo: Boolean,
     val size: Long,
     val date: Long,
-    val duration: Long
+    val duration: Long,
+    val width: Int = 0,
+    val height: Int = 0
 ) {
     val dir: String get() = File(path).parent ?: ""
 }
@@ -52,6 +54,12 @@ class Prefs(ctx: Context) {
     var pinHash: String?
         get() = sp.getString("pinHash", null)
         set(v) { sp.edit().putString("pinHash", v).apply() }
+    var viewMode: Int
+        get() = sp.getInt("viewMode", 0)
+        set(v) { sp.edit().putInt("viewMode", v).apply() }
+    var favorites: Set<String>
+        get() = sp.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
+        set(v) { sp.edit().putStringSet("favorites", v.toSet()).apply() }
     var pinned: Set<String>
         get() = sp.getStringSet("pinned", emptySet())?.toSet() ?: emptySet()
         set(v) { sp.edit().putStringSet("pinned", v.toSet()).apply() }
@@ -81,7 +89,9 @@ object Repo {
             MediaStore.MediaColumns.MIME_TYPE,
             MediaStore.MediaColumns.SIZE,
             MediaStore.MediaColumns.DATE_TAKEN,
-            MediaStore.MediaColumns.DATE_MODIFIED
+            MediaStore.MediaColumns.DATE_MODIFIED,
+            "width",
+            "height"
         )
         if (video) cols.add(MediaStore.Video.VideoColumns.DURATION)
         ctx.contentResolver.query(base, cols.toTypedArray(), null, null, null)?.use { c ->
@@ -108,7 +118,9 @@ object Repo {
                         isVideo = video,
                         size = c.getLong(iSize),
                         date = date,
-                        duration = if (iDur >= 0) c.getLong(iDur) else 0L
+                        duration = if (iDur >= 0) c.getLong(iDur) else 0L,
+                        width = c.getInt(c.getColumnIndexOrThrow("width")),
+                        height = c.getInt(c.getColumnIndexOrThrow("height"))
                     )
                 )
             }

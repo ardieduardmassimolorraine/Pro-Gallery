@@ -19,6 +19,61 @@ for p in ["READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"]:
 time.sleep(5); adb("logcat", "-c")
 def start():
     sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(8)
+import re
+def nodes():
+    for _ in range(4):
+        sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml")
+        x = sh("cat /sdcard/u.xml")
+        if "<node" in x: break
+        time.sleep(1.5)
+    out = []
+    for n in re.findall(r"<node [^>]*>", x):
+        t = re.search(r' text="([^"]*)"', n).group(1); d = re.search(r'content-desc="([^"]*)"', n).group(1)
+        a, b, c, e = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
+        out.append((t, d, (a + c) // 2, (b + e) // 2))
+    return out
+log = []
+def find(label, prefix=False):
+    for t, d, x, y in nodes():
+        if t == label or d == label or (prefix and (t.startswith(label) or d.startswith(label))):
+            return x, y
+    return None
+def click(label, w=2.5, prefix=False):
+    p = find(label, prefix)
+    log.append(f"{label}: {p}")
+    if p: tap(*p, w)
+    return p
+def back(w=2): sh("input keyevent 4"); time.sleep(w)
+def alive(tag):
+    ok = PKG in sh("dumpsys window | grep mCurrentFocus")
+    log.append(f"[{tag}] en primer plano: {ok}")
+    if not ok: start()
+
 start(); shot("01_inicio")
-tap(180, 520, 4); shot("02_abrir")
+sh("dumpsys gfxinfo " + PKG + " reset")
+for i in range(5): sh("input swipe 540 1700 540 500 180"); time.sleep(0.6)
+for i in range(5): sh("input swipe 540 600 540 1800 180"); time.sleep(0.6)
+log.append(sh("dumpsys gfxinfo " + PKG + " | grep -E 'Total frames|Janky|percentile'"))
+time.sleep(2)
+click("foto_", 4, True); shot("02_foto"); alive("abrir foto")
+sh("input swipe 900 1100 150 1100 200"); time.sleep(2); click("Más"); shot("03_mas"); alive("mas"); back(); back()
+click("Videos"); time.sleep(2); shot("04_videos")
+click("video_", 5, True); shot("05_video"); alive("abrir video"); back(); back()
+alive("volver"); click("Álbumes"); shot("06_albumes")
+click("Buscar"); shot("07_buscar"); sh("input text vacaciones"); time.sleep(3); shot("08_resultados"); back(); back()
+click("Galería", 2, True); click("Vista"); shot("09_vista"); click("Mosaico"); back(); shot("10_mosaico")
+click("Organizar", 4); shot("11_organizar")
+f = find("Nueva")
+if f:
+    before = find("Organizar")
+    sh(f"input draganddrop 540 900 {f[0] + 230} {f[1]} 1500"); time.sleep(3); shot("12_arrastrado")
+    tap(f[0] + 460, f[1], 3); shot("13_tocado")
+back(); back()
+click("Ajustes"); shot("14_ajustes"); back()
+click("Vista"); click("Lista"); back(); shot("15_lista")
+click("foto_", 4, True); click("Editar", 4); shot("16_editor"); alive("editor"); back(); back()
+click("Vista"); click("Cuadrícula"); back()
+p = find("foto_", True)
+if p: sh(f"input swipe {p[0]} {p[1]} {p[0]} {p[1]} 900"); time.sleep(2); shot("17_seleccion")
+open("shots/log.txt", "w").write("\n".join(map(str, log)) + "\n" + sh("find /sdcard/Pictures -type f | sort"))
 open("shots/crash.txt", "wb").write(adb("logcat", "-d", "-b", "crash"))

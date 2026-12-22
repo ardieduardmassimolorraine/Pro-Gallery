@@ -48,7 +48,8 @@ fun AppRoot(vm: GalleryVM, onRequestAccess: () -> Unit) {
             is Screen.Home -> HomeScreen(vm)
             is Screen.AlbumView -> AlbumScreen(vm, s.dir)
             is Screen.Viewer -> ViewerScreen(vm, s.items, s.index, s.store)
-            is Screen.Swipe -> SwipeScreen(vm, s.items)
+            is Screen.Organize -> OrganizeScreen(vm, s.items)
+            is Screen.Search -> SearchScreen(vm)
             is Screen.Editor -> EditorScreen(vm, s.media)
             is Screen.Trash -> TrashScreen(vm)
             is Screen.Settings -> SettingsScreen(vm)
@@ -65,7 +66,7 @@ fun PermissionScreen(onRequest: () -> Unit) {
     ) {
         Icon(Icons.Default.PhotoAlbum, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(20.dp))
-        Text("PRO GALLERY", fontSize = 26.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, letterSpacing = 3.sp)
+        Text("GALERÍA PRO", fontSize = 26.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, letterSpacing = 3.sp)
         Spacer(Modifier.height(12.dp))
         Text(
             "Para mostrar tus fotos y videos, moverlos entre carpetas y ocultarlos sin riesgo de perderlos, " +

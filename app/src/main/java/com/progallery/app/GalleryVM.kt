@@ -31,8 +31,12 @@ sealed interface Screen {
         override val key: String get() = "viewer:$uid"
     }
 
-    data class Swipe(val items: List<Media>, val uid: Long = System.nanoTime()) : Screen {
-        override val key: String get() = "swipe:$uid"
+    data class Organize(val items: List<Media>, val uid: Long = System.nanoTime()) : Screen {
+        override val key: String get() = "organize:$uid"
+    }
+
+    data object Search : Screen {
+        override val key: String = "search"
     }
 
     data class Editor(val media: Media, val uid: Long = System.nanoTime()) : Screen {
@@ -80,6 +84,25 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
     var inPip by mutableStateOf(false)
     var pipEligible by mutableStateOf(false)
     var toast by mutableStateOf<String?>(null)
+    var onBackground: (() -> Unit)? = null
+
+    var viewMode by mutableIntStateOf(prefs.viewMode)
+        private set
+    var favorites by mutableStateOf(prefs.favorites)
+        private set
+    /** posición de desplazamiento de cada cuadrícula, para volver donde estabas */
+    val scroll = HashMap<String, Int>()
+
+    fun updateViewMode(v: Int) { viewMode = v; prefs.viewMode = v }
+    fun toggleFavorite(paths: List<String>) {
+        favorites = if (favorites.containsAll(paths)) favorites - paths.toSet() else favorites + paths
+        prefs.favorites = favorites
+    }
+    private fun moveFavorite(old: String, new: String) {
+        if (old !in favorites) return
+        favorites = favorites - old + new
+        prefs.favorites = favorites
+    }
 
     var stack by mutableStateOf<List<Screen>>(listOf(Screen.Home))
         private set
@@ -179,7 +202,16 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
     fun restore(l: List<Media>, st: Store, done: (Int) -> Unit = {}) = op("%n restaurado(s)", l, { st.restore(ctx, l) }, done)
     fun deleteForever(l: List<Media>, st: Store, done: (Int) -> Unit = {}) = op("%n eliminado(s) definitivamente", l, { st.delete(l) }, done)
     fun emptyTrash() = deleteForever(trash, Trash)
-    fun move(l: List<Media>, dir: String, done: (Int) -> Unit = {}) = op("%n movido(s)", l, { Repo.moveTo(ctx, l, dir) }, done)
+    fun move(l: List<Media>, dir: String, done: (Int) -> Unit = {}) = op("%n movido(s)", l, {
+        var n = 0
+        for (m in l) {
+            if (m.dir == dir) continue
+            val np = Repo.moveOne(ctx, m, dir) ?: continue
+            viewModelScope.launch { moveFavorite(m.path, np) }
+            n++
+        }
+        n
+    }, done)
     fun copy(l: List<Media>, dir: String, done: (Int) -> Unit = {}) = op("%n copiado(s)", emptyList(), { Repo.copyTo(ctx, l, dir) }, done)
     fun saveCopy(m: Media) = op("Guardado en Pictures/ProGallery", emptyList(), { Repo.copyTo(ctx, listOf(m), folderPath("ProGallery")) })
     fun resize(m: Media, pct: Int) = op("Copia guardada al $pct%", emptyList(), { Repo.resize(ctx, m, pct); 1 })
@@ -188,6 +220,7 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
     fun rename(m: Media, name: String, done: (Media?) -> Unit) {
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) { try { Repo.rename(ctx, m, name) } catch (e: Exception) { null } }
+            if (r != null) moveFavorite(m.path, r.path)
             toast = if (r != null) "Renombrado" else "No se pudo renombrar (¿ya existe ese nombre?)"
             done(r)
             refresh()

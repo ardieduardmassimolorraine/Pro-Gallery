@@ -7,6 +7,19 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,15 +33,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -52,7 +60,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.io.File
 
 fun Context.findActivity(): Activity? {
     var c: Context = this
@@ -119,82 +126,6 @@ fun EmptyState(text: String, icon: ImageVector) {
 }
 
 @Composable
-fun SortAction(vm: GalleryVM) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Default.Sort, "Ordenar") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            listOf("Fecha", "Nombre", "Tamaño").forEachIndexed { i, label ->
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    onClick = { vm.updateSort(i, vm.sortDesc); open = false },
-                    trailingIcon = { if (vm.sortBy == i) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary) }
-                )
-            }
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(if (vm.sortDesc) "Descendente (nuevo / Z-A / grande)" else "Ascendente (viejo / A-Z / pequeño)") },
-                onClick = { vm.updateSort(vm.sortBy, !vm.sortDesc); open = false }
-            )
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text("Miniaturas más grandes") },
-                leadingIcon = { Icon(Icons.Default.ZoomIn, null) },
-                onClick = { vm.updateColumns(vm.columns - 1) }
-            )
-            DropdownMenuItem(
-                text = { Text("Miniaturas más pequeñas") },
-                leadingIcon = { Icon(Icons.Default.ZoomOut, null) },
-                onClick = { vm.updateColumns(vm.columns + 1) }
-            )
-        }
-    }
-}
-
-@Composable
-fun AlbumPickerDialog(vm: GalleryVM, title: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    val albums = remember(vm.all, vm.pinned) { vm.albums() }
-    var newName by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = { Text("Carpeta nueva") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                TextButton(
-                    enabled = newName.isNotBlank(),
-                    onClick = { onPick(vm.folderPath(newName)) }
-                ) { Text("Crear y usar") }
-                HorizontalDivider()
-                LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                    items(albums, key = { it.dir }) { a ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onPick(a.dir) }.padding(vertical = 12.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Folder, null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.size(12.dp))
-                            Text(a.name, Modifier.weight(1f), maxLines = 1)
-                            if (a.dir in vm.pinned) Icon(Icons.Default.PushPin, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.size(6.dp))
-                            Text("${a.items.size}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
-    )
-}
-
-@Composable
 fun TextInputDialog(title: String, initial: String, okLabel: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
@@ -204,4 +135,46 @@ fun TextInputDialog(title: String, initial: String, okLabel: String, onDismiss: 
         confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onOk(text) }) { Text(okLabel) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )
+}
+
+/** Botón redondo de las barras superiores. */
+@Composable
+fun CircleBtn(icon: ImageVector, label: String, tint: Color = Color.Unspecified, onClick: () -> Unit) {
+    Box(
+        Modifier.padding(start = 8.dp).size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, label, Modifier.size(21.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurface else tint) }
+}
+
+/** Selector de carpeta con portadas. */
+@Composable
+fun AlbumPickerDialog(vm: GalleryVM, title: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val albums = remember(vm.all, vm.pinned) { vm.albums() }
+    var creating by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
+        Text(title, Modifier.padding(start = 20.dp, bottom = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = Modifier.heightIn(max = 420.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Column(Modifier.clickable { creating = true }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Accent), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Add, null, Modifier.size(34.dp), tint = Color.White)
+                    }
+                    Text("Nueva carpeta", fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+            items(albums, key = { it.dir }) { a ->
+                Column(Modifier.clickable { onPick(a.dir) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Photo(a.cover, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)))
+                    Text(a.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+    }
+    if (creating) TextInputDialog("Nueva carpeta", "", "Crear", { creating = false }) { creating = false; onPick(vm.folderPath(it)) }
 }
