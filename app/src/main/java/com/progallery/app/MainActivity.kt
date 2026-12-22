@@ -1,0 +1,109 @@
+package com.progallery.app
+
+import android.Manifest
+import android.app.PictureInPictureParams
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import android.util.Rational
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+
+class MainActivity : ComponentActivity() {
+    private val vm: GalleryVM by viewModels()
+
+    private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        checkAccess()
+        if (hasMedia() && !Environment.isExternalStorageManager()) openAllFiles()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
+        setContent {
+            GalleryTheme(vm.themeIndex) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    AppRoot(vm) { requestAccess() }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        checkAccess()
+    }
+
+    private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasMedia(): Boolean =
+        if (Build.VERSION.SDK_INT >= 33) granted(Manifest.permission.READ_MEDIA_IMAGES) && granted(Manifest.permission.READ_MEDIA_VIDEO)
+        else granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+
+    private fun checkAccess() {
+        val ok = hasMedia() && Environment.isExternalStorageManager()
+        vm.permission = ok
+        if (ok) vm.refresh()
+    }
+
+    private fun openAllFiles() {
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+        }
+    }
+
+    private fun requestAccess() {
+        if (!hasMedia()) {
+            val perms = if (Build.VERSION.SDK_INT >= 33) {
+                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+            permLauncher.launch(perms)
+        } else if (!Environment.isExternalStorageManager()) {
+            openAllFiles()
+        }
+    }
+
+    fun enterPip() {
+        try {
+            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+        } catch (e: Exception) { }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // la bóveda se vuelve a bloquear al salir de la app (no al entrar en mini pantalla)
+        if (!isInPictureInPictureMode) vm.vaultUnlocked = false
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (vm.pipEligible && vm.screen is Screen.Viewer) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        vm.inPip = isInPictureInPictureMode
+    }
+}
