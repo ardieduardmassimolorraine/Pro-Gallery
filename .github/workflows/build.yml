@@ -23,9 +23,15 @@ jobs:
       - name: Conservar la misma firma entre compilaciones
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: progallery-firma-v1
+          path: ~/firma
+          key: progallery-firma-v2
+      - name: Crear la firma la primera vez
+        run: |
+          mkdir -p ~/firma
+          [ -f ~/firma/debug.keystore ] || keytool -genkeypair -keystore ~/firma/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Galeria Pro"
       - name: Compilar APK
+        env:
+          FIRMA: /home/runner/firma/debug.keystore
         run: |
           gradle lintDebug assembleRelease --no-daemon --stacktrace
           cp app/build/outputs/apk/release/app-release.apk ProGallery.apk

@@ -15,6 +15,11 @@ android {
         versionName = "2.0"
     }
 
+    // en GitHub la firma se guarda entre compilaciones para poder actualizar sin desinstalar
+    signingConfigs {
+        getByName("debug") { System.getenv("FIRMA")?.let { storeFile = file(it) } }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
