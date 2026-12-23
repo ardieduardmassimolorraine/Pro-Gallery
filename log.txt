@@ -1,0 +1,78 @@
+foto_: (187, 1446)
+[abrir foto] en primer plano: True
+Más: (966, 2001)
+[tras mas] en primer plano: True
+Videos: (477, 2034)
+video_: (187, 576)
+[abrir video] en primer plano: True
+un solo atras sale del video: True
+[volver] en primer plano: True
+Álbumes: (615, 2034)
+Buscar: (851, 172)
+[tras buscar] en primer plano: True
+Galería: (166, 2034)
+Vista: (713, 172)
+Mosaico: (539, 1494)
+Organizar: (851, 172)
+antes: ['35 por revisar · 0 guardadas · 0 a eliminar']
+tras arrastrar: ['34 por revisar · 1 guardadas · 0 a eliminar']
+[tras organizar] en primer plano: True
+Ajustes: (989, 172)
+Vista: (713, 172)
+Lista: (873, 1494)
+foto_: (540, 1669)
+Editar: (540, 2001)
+[editor] en primer plano: True
+[tras editor] en primer plano: True
+Vista: (713, 172)
+Cuadrícula: (207, 1586)
+mantener foto: (187, 1446)
+Ocultar: (768, 1976)
+ocultar: en boveda 1, fotos 32->31
+Bóveda: (900, 2034)
+mantener foto: (187, 576)
+Restaurar: (347, 1976)
+restaurar boveda: en boveda 0, fotos 32 de 32
+mantener foto: (187, 1446)
+Eliminar: (940, 1976)
+eliminar: en papelera 1, fotos 31 de 32
+Ajustes: (989, 172)
+Papelera: (311, 1592)
+mantener foto: (187, 576)
+Restaurar: (347, 1976)
+restaurar papelera: en papelera 0, fotos 32 de 32
+/sdcard/Pictures/Camera/foto_1.jpg
+/sdcard/Pictures/Camera/foto_10.jpg
+/sdcard/Pictures/Camera/foto_11.jpg
+/sdcard/Pictures/Camera/foto_12.jpg
+/sdcard/Pictures/Camera/foto_17.jpg
+/sdcard/Pictures/Camera/foto_18.jpg
+/sdcard/Pictures/Camera/foto_19.jpg
+/sdcard/Pictures/Camera/foto_2.jpg
+/sdcard/Pictures/Camera/foto_20.jpg
+/sdcard/Pictures/Camera/foto_25.jpg
+/sdcard/Pictures/Camera/foto_26.jpg
+/sdcard/Pictures/Camera/foto_27.jpg
+/sdcard/Pictures/Camera/foto_28.jpg
+/sdcard/Pictures/Camera/foto_3.jpg
+/sdcard/Pictures/Camera/foto_4.jpg
+/sdcard/Pictures/Camera/foto_9.jpg
+/sdcard/Pictures/Camera/video_3.mp4
+/sdcard/Pictures/Screenshots/foto_16.jpg
+/sdcard/Pictures/Screenshots/foto_24.jpg
+/sdcard/Pictures/Screenshots/foto_32.jpg
+/sdcard/Pictures/Screenshots/foto_8.jpg
+/sdcard/Pictures/Vacaciones/foto_13.jpg
+/sdcard/Pictures/Vacaciones/foto_14.jpg
+/sdcard/Pictures/Vacaciones/foto_15.jpg
+/sdcard/Pictures/Vacaciones/foto_21.jpg
+/sdcard/Pictures/Vacaciones/foto_22.jpg
+/sdcard/Pictures/Vacaciones/foto_23.jpg
+/sdcard/Pictures/Vacaciones/foto_29.jpg
+/sdcard/Pictures/Vacaciones/foto_30.jpg
+/sdcard/Pictures/Vacaciones/foto_31.jpg
+/sdcard/Pictures/Vacaciones/foto_5.jpg
+/sdcard/Pictures/Vacaciones/foto_6.jpg
+/sdcard/Pictures/Vacaciones/foto_7.jpg
+/sdcard/Pictures/Vacaciones/video_2.mp4
+/sdcard/Pictures/Videos/video_1.mp4
