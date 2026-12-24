@@ -1,0 +1,50 @@
+# mide cuántos cuadros se congela la app en cada acción, con miles de archivos
+import subprocess, time, re, os
+def adb(*a): return subprocess.run(["adb", *a], capture_output=True).stdout
+def sh(c): return adb("shell", c).decode(errors="replace")
+PKG = "com.progallery.app"
+os.makedirs("shots", exist_ok=True)
+log = []
+def nodes():
+    for _ in range(5):
+        sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml")
+        x = sh("cat /sdcard/u.xml")
+        if "<node" in x: break
+        time.sleep(2)
+    out = []
+    for n in re.findall(r"<node [^>]*>", x):
+        t = re.search(r' text="([^"]*)"', n).group(1); d = re.search(r'content-desc="([^"]*)"', n).group(1)
+        a, b, c, e = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
+        out.append((t, d, (a + c) // 2, (b + e) // 2))
+    return out
+def find(*labels):
+    for t, d, x, y in nodes():
+        if t in labels or d in labels: return x, y
+adb("root"); time.sleep(4); adb("wait-for-device")
+adb("install", "-r", "app/build/outputs/apk/release/app-release.apk")
+adb("push", "bulk/out/.", "/sdcard/Pictures/")
+sh("am broadcast -a android.intent.action.MEDIA_MOUNTED -d file:///sdcard")
+for i in range(120):
+    n = sh("content query --uri content://media/external/images/media --projection _id | wc -l").strip()
+    if n.isdigit() and int(n) >= 5000: break
+    time.sleep(5)
+log.append(f"archivos indexados: {n}")
+for p in ["READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"]: sh(f"pm grant {PKG} android.permission.{p}")
+time.sleep(20)
+def measure(name, action, wait=10):
+    sh("logcat -c"); action(); time.sleep(wait)
+    s = [int(x) for x in re.findall(r"Skipped (\d+) frames", sh("logcat -d -s Choreographer:I"))]
+    log.append(f"{name}: peor congelamiento {max(s, default=0)} cuadros, total {sum(s)}")
+def tap(p): return lambda: sh(f"input tap {p[0]} {p[1]}")
+measure("abrir app", lambda: sh(f"am start -n {PKG}/.MainActivity"), 20)
+for round_ in (1, 2):
+    p = find("Buscar", "Search"); measure(f"abrir buscador ({round_})", tap(p), 15)
+    sh("input keyevent 4"); time.sleep(2); sh("input keyevent 4"); time.sleep(4)
+    if find("Buscar", "Search") is None: sh("input keyevent 4"); time.sleep(3)
+p = find("Álbumes", "Albums"); measure("ir a álbumes", tap(p))
+measure("deslizar álbumes", lambda: [sh("input swipe 540 1700 540 500 200") for _ in range(4)], 4)
+p = find("Galería", "Gallery", "Photos"); measure("volver a galería", tap(p))
+measure("deslizar galería", lambda: [sh("input swipe 540 1700 540 400 150") for _ in range(8)], 4)
+p = find("Ajustes", "Settings"); measure("abrir ajustes", tap(p))
+open("shots/perf.txt", "w").write("\n".join(log) + "\n")
+open("shots/crash.txt", "wb").write(adb("logcat", "-d", "-b", "crash"))
