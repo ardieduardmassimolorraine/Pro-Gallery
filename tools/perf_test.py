@@ -24,11 +24,13 @@ adb("root"); time.sleep(4); adb("wait-for-device")
 adb("install", "-r", "app/build/outputs/apk/release/app-release.apk")
 adb("push", "bulk/out/.", "/sdcard/Pictures/")
 sh("am broadcast -a android.intent.action.MEDIA_MOUNTED -d file:///sdcard")
+sh("content call --uri content://media --method scan_volume --arg external_primary")
 for i in range(120):
     n = sh("content query --uri content://media/external/images/media --projection _id | wc -l").strip()
     if n.isdigit() and int(n) >= 5000: break
     time.sleep(5)
 log.append(f"archivos indexados: {n}")
+log.append(sh("ls -R /sdcard/Pictures | wc -l").strip() + " nombres en Pictures")
 for p in ["READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"]: sh(f"pm grant {PKG} android.permission.{p}")
 time.sleep(20)
 def measure(name, action, wait=10):
