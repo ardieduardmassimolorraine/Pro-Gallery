@@ -1,0 +1,6 @@
+HSPLcom/progallery/app/**->**(**)**
+Lcom/progallery/app/**;
+HSPLandroidx/recyclerview/widget/**->**(**)**
+Landroidx/recyclerview/widget/**;
+HSPLcom/bumptech/glide/**->**(**)**
+Lcom/bumptech/glide/**;

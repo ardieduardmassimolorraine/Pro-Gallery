@@ -3,11 +3,16 @@
 package com.progallery.app
 
 import android.app.WallpaperManager
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material3.Button
+import androidx.compose.ui.platform.LocalConfiguration
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
-import android.media.AudioManager
-import android.view.View
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -54,7 +59,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -66,13 +70,11 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
 import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -86,7 +88,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -98,7 +99,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
@@ -108,7 +108,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -118,14 +117,10 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 @Composable
 fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int, store: Int) {
@@ -140,12 +135,39 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
     }
 
     val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, list.size - 1)) { list.size }
-    var chrome by remember { mutableStateOf(true) }
+    var photoChrome by remember { mutableStateOf(true) }
+    var videoChrome by remember { mutableStateOf(false) }
+    var interaction by remember { mutableStateOf(0) }
+    var locked by remember { mutableStateOf(false) }
+    var fill by remember { mutableStateOf(false) }
     var zoomed by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
     var controller by remember { mutableStateOf<Player?>(null) }
     val m = list.getOrNull(pager.currentPage) ?: list.last()
+    val chrome = if (m.isVideo) videoChrome else photoChrome
+    val playback = rememberPlayback(controller)
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    // el video usa toda la pantalla, también el hueco de la cámara al girar
+    DisposableEffect(Unit) {
+        val w = activity?.window
+        val before = w?.attributes?.layoutInDisplayCutoutMode ?: 0
+        w?.let { val lp = it.attributes; lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES; it.attributes = lp }
+        onDispose {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            w?.let { val lp = it.attributes; lp.layoutInDisplayCutoutMode = before; it.attributes = lp }
+        }
+    }
+    // los controles del video se esconden solos mientras se reproduce
+    LaunchedEffect(videoChrome, playback.playing, playback.dragging, interaction) {
+        if (videoChrome && playback.playing && !playback.dragging) {
+            kotlinx.coroutines.delay(3500)
+            videoChrome = false
+        }
+    }
+    LaunchedEffect(pager.currentPage) { videoChrome = false; locked = false; fill = false }
+    LaunchedEffect(m.isVideo) { if (!m.isVideo) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
 
     // ---- reproductor en servicio (sigue con la pantalla apagada) ----
     DisposableEffect(Unit) {
@@ -209,7 +231,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         }
     }
 
-    LaunchedEffect(chrome) {
+    LaunchedEffect(chrome, m.isVideo, landscape) {
         val w = activity?.window ?: return@LaunchedEffect
         val c = WindowCompat.getInsetsController(w, view)
         if (chrome) {
@@ -220,40 +242,40 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         }
     }
 
-    BackHandler { if (panel) panel = false else vm.pop() }
+    BackHandler { if (locked) locked = false else if (panel) panel = false else vm.pop() }
 
     val st = if (store == 2) Trash else Vault
     var more by remember { mutableStateOf(false) }
     val fav = m.path in vm.favorites
     val actions: List<Act> = if (store != 0) {
         listOf(
-            Act(Icons.Default.Restore, "Restaurar") { vm.restore(listOf(m), st) { n -> if (n > 0) list.remove(m) } },
-            Act(Icons.Default.Delete, "Eliminar") { dialog = "delete" }
+            Act(Icons.Default.Restore, tr("Restore", "Restaurar")) { vm.restore(listOf(m), st) { n -> if (n > 0) list.remove(m) } },
+            Act(Icons.Default.Delete, tr("Delete", "Eliminar")) { dialog = "delete" }
         )
     } else listOf(
-        Act(Icons.Default.Share, "Enviar") { shareMedia(ctx, listOf(m)) },
-        Act(if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorito") { vm.toggleFavorite(listOf(m.path)) },
-        Act(Icons.Default.Edit, "Editar") {
-            if (m.isVideo) openExternal(ctx, m, Intent.ACTION_EDIT, "Editar con") else vm.push(Screen.Editor(m))
+        Act(Icons.Default.Share, tr("Share", "Enviar")) { shareMedia(ctx, listOf(m)) },
+        Act(if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, tr("Favorite", "Favorito")) { vm.toggleFavorite(listOf(m.path)) },
+        Act(Icons.Default.Edit, tr("Edit", "Editar")) {
+            if (m.isVideo) openExternal(ctx, m, Intent.ACTION_EDIT, tr("Edit with", "Editar con")) else vm.push(Screen.Editor(m))
         },
-        Act(Icons.Default.Delete, "Eliminar") { vm.delete(listOf(m)) { n -> if (n > 0) list.remove(m) } },
-        Act(Icons.Default.MoreHoriz, "Más") { more = true }
+        Act(Icons.Default.Delete, tr("Delete", "Eliminar")) { vm.delete(listOf(m)) { n -> if (n > 0) list.remove(m) } },
+        Act(Icons.Default.MoreHoriz, tr("More", "Más")) { more = true }
     )
     val extras: List<Act> = buildList {
-        if (!m.isVideo) add(Act(Icons.Default.Wallpaper, "Fondo") { dialog = "wall" })
-        add(Act(Icons.Default.Folder, "Guardar en") { panel = true })
-        add(Act(Icons.Default.VisibilityOff, "Ocultar") { vm.hide(listOf(m)) { n -> if (n > 0) list.remove(m) } })
-        add(Act(Icons.Default.Slideshow, "Presentación") { slideshow = true; chrome = false })
-        add(Act(Icons.Default.DriveFileMove, "Mover a") { dialog = "move" })
-        add(Act(Icons.Default.ContentCopy, "Copiar a") { dialog = "copy" })
-        add(Act(Icons.Default.Save, "Duplicar") { vm.saveCopy(m) })
+        if (!m.isVideo) add(Act(Icons.Default.Wallpaper, tr("Wallpaper", "Fondo")) { dialog = "wall" })
+        add(Act(Icons.Default.Folder, tr("Sort into", "Guardar en")) { panel = true })
+        add(Act(Icons.Default.VisibilityOff, tr("Hide", "Ocultar")) { vm.hide(listOf(m)) { n -> if (n > 0) list.remove(m) } })
+        add(Act(Icons.Default.Slideshow, tr("Slideshow", "Presentación")) { slideshow = true; photoChrome = false; videoChrome = false })
+        add(Act(Icons.Default.DriveFileMove, tr("Move to", "Mover a")) { dialog = "move" })
+        add(Act(Icons.Default.ContentCopy, tr("Copy to", "Copiar a")) { dialog = "copy" })
+        add(Act(Icons.Default.Save, tr("Duplicate", "Duplicar")) { vm.saveCopy(m) })
         if (!m.isVideo) {
-            add(Act(Icons.Default.PhotoSizeSelectLarge, "Tamaño") { dialog = "resize" })
-            add(Act(Icons.Default.PushPin, "Establecer") { openExternal(ctx, m, Intent.ACTION_ATTACH_DATA, "Establecer como") })
+            add(Act(Icons.Default.PhotoSizeSelectLarge, tr("Resize", "Tamaño")) { dialog = "resize" })
+            add(Act(Icons.Default.PushPin, tr("Set as", "Establecer")) { openExternal(ctx, m, Intent.ACTION_ATTACH_DATA, tr("Set as", "Establecer como")) })
         }
-        add(Act(Icons.Default.OpenInNew, "Abrir con") { openExternal(ctx, m, Intent.ACTION_VIEW, "Abrir con") })
-        add(Act(Icons.Default.DriveFileRenameOutline, "Renombrar") { dialog = "rename" })
-        add(Act(Icons.Default.Info, "Detalles") { dialog = "info" })
+        add(Act(Icons.Default.OpenInNew, tr("Open with", "Abrir con")) { openExternal(ctx, m, Intent.ACTION_VIEW, tr("Open with", "Abrir con")) })
+        add(Act(Icons.Default.DriveFileRenameOutline, tr("Rename", "Renombrar")) { dialog = "rename" })
+        add(Act(Icons.Default.Info, tr("Details", "Detalles")) { dialog = "info" })
     }
 
     if (more) ModalBottomSheet(onDismissRequest = { more = false }, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
@@ -265,22 +287,27 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(
             state = pager,
-            userScrollEnabled = !zoomed,
+            userScrollEnabled = !zoomed && !locked,
             modifier = Modifier.fillMaxSize(),
             key = { idx -> list.getOrNull(idx)?.path ?: idx.toString() }
         ) { page ->
             val pm = list.getOrNull(page)
             if (pm != null) {
                 if (pm.isVideo) {
-                    VideoPage(pm, active = page == pager.currentPage, controller = controller, inPip = vm.inPip, onChrome = { chrome = it })
+                    VideoPage(
+                        pm, active = page == pager.currentPage, controller = controller, locked = locked, fill = fill,
+                        onFill = { fill = it }, onTap = { if (slideshow) slideshow = false; videoChrome = !videoChrome }
+                    )
                 } else {
-                    ZoomableImage(pm, onZoom = { if (page == pager.currentPage) zoomed = it }, onTap = { if (slideshow) slideshow = false; chrome = !chrome }, onDismiss = { vm.pop() })
+                    ZoomableImage(pm, onZoom = { if (page == pager.currentPage) zoomed = it }, onTap = { if (slideshow) slideshow = false; photoChrome = !photoChrome }, onDismiss = { vm.pop() })
                 }
             }
         }
 
+        val controls = chrome && !vm.inPip && !locked
+
         AnimatedVisibility(
-            visible = chrome && !vm.inPip,
+            visible = controls,
             modifier = Modifier.align(Alignment.TopCenter),
             enter = fadeIn(),
             exit = fadeOut()
@@ -289,37 +316,76 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                 Modifier.fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
                     .statusBarsPadding()
+                    .displayCutoutPadding()
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { vm.pop() }) { Icon(Icons.Default.ArrowBack, "Atrás", tint = Color.White) }
+                IconButton(onClick = { vm.pop() }) { Icon(Icons.Default.ArrowBack, tr("Back", "Atrás"), tint = Color.White) }
                 Column(Modifier.weight(1f)) {
                     Text(m.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
-                    Text(SimpleDateFormat("d MMM yyyy · HH:mm", Locale("es")).format(Date(m.date)) + "  ·  ${pager.currentPage + 1}/${list.size}", color = Color(0xFFBBBBBB), fontSize = 12.sp)
+                    Text(
+                        SimpleDateFormat(if (Lang.es) "d MMM yyyy · HH:mm" else "MMM d, yyyy · HH:mm", Lang.locale).format(Date(m.date)) +
+                            "  ·  ${pager.currentPage + 1}/${list.size}",
+                        color = Color(0xFFBBBBBB), fontSize = 12.sp, maxLines = 1
+                    )
                 }
                 if (m.isVideo) {
+                    IconButton(onClick = {
+                        activity?.requestedOrientation =
+                            if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        interaction++
+                    }) { Icon(Icons.Default.ScreenRotation, tr("Rotate", "Girar"), tint = Color.White) }
                     IconButton(onClick = { (activity as? MainActivity)?.enterPip() }) {
-                        Icon(Icons.Default.PictureInPictureAlt, "Mini pantalla", tint = Color.White)
+                        Icon(Icons.Default.PictureInPictureAlt, tr("Mini player", "Mini pantalla"), tint = Color.White)
                     }
                 }
-                IconButton(onClick = { dialog = "info" }) { Icon(Icons.Default.Info, "Info", tint = Color.White) }
+                IconButton(onClick = { dialog = "info" }) { Icon(Icons.Default.Info, tr("Info", "Información"), tint = Color.White) }
             }
         }
 
+        AnimatedVisibility(visible = controls && m.isVideo, modifier = Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) {
+            CenterControls(controller, playback, { interaction++ })
+        }
+
         AnimatedVisibility(
-            visible = chrome && !vm.inPip,
+            visible = controls,
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            Row(
+            Column(
                 Modifier.fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
                     .navigationBarsPadding()
+                    .displayCutoutPadding()
                     .padding(top = 16.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                actions.forEach { ActionButton(it) }
+                if (m.isVideo) {
+                    SeekBar(controller, playback) { interaction++ }
+                    val tools: @Composable () -> Unit = {
+                        VideoTools(controller, playback, fill, { fill = !fill }, { locked = true; videoChrome = false }) { interaction++ }
+                    }
+                    if (landscape) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        tools()
+                        Row { actions.forEach { ActionButton(it) } }
+                    } else {
+                        tools()
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { actions.forEach { ActionButton(it) } }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { actions.forEach { ActionButton(it) } }
+                }
+            }
+        }
+
+        if (locked && videoChrome && !vm.inPip) {
+            Button(
+                onClick = { locked = false },
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp).neon(CircleShape)
+            ) {
+                Icon(Icons.Default.LockOpen, null)
+                Text(tr("Unlock", "Desbloquear"), Modifier.padding(start = 8.dp))
             }
         }
 
@@ -341,17 +407,17 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
     when (dialog) {
         "delete" -> AlertDialog(
             onDismissRequest = { dialog = "" },
-            title = { Text("¿Eliminar para siempre?") },
-            text = { Text("No se puede deshacer: ${m.name}") },
+            title = { Text(tr("Delete forever?", "¿Eliminar para siempre?")) },
+            text = { Text(tr("This cannot be undone: ${m.name}", "No se puede deshacer: ${m.name}")) },
             confirmButton = {
                 TextButton(onClick = {
                     dialog = ""
                     vm.deleteForever(listOf(m), st) { n -> if (n > 0) list.remove(m) }
-                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                }) { Text(tr("Delete", "Eliminar"), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { dialog = "" }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { dialog = "" }) { Text(tr("Cancel", "Cancelar")) } }
         )
-        "rename" -> TextInputDialog("Renombrar", m.name.substringBeforeLast('.'), "Guardar", { dialog = "" }) { name ->
+        "rename" -> TextInputDialog(tr("Rename", "Renombrar"), m.name.substringBeforeLast('.'), tr("Save", "Guardar"), { dialog = "" }) { name ->
             dialog = ""
             vm.rename(m, name) { nm ->
                 if (nm != null) {
@@ -360,58 +426,58 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                 }
             }
         }
-        "newfolder" -> TextInputDialog("Nueva carpeta", "", "Crear y mover", { dialog = "" }) { name ->
+        "newfolder" -> TextInputDialog(tr("New folder", "Nueva carpeta"), "", tr("Create and move", "Crear y mover"), { dialog = "" }) { name ->
             dialog = ""
             vm.move(listOf(m), vm.folderPath(name)) { n -> if (n > 0) list.remove(m) }
         }
-        "move" -> AlbumPickerDialog(vm, "Mover a…", { dialog = "" }) { dir ->
+        "move" -> AlbumPickerDialog(vm, tr("Move to…", "Mover a…"), { dialog = "" }) { dir ->
             dialog = ""
             vm.move(listOf(m), dir) { n -> if (n > 0) list.remove(m) }
         }
-        "copy" -> AlbumPickerDialog(vm, "Copiar a…", { dialog = "" }) { dir ->
+        "copy" -> AlbumPickerDialog(vm, tr("Copy to…", "Copiar a…"), { dialog = "" }) { dir ->
             dialog = ""
             vm.copy(listOf(m), dir)
         }
         "resize" -> AlertDialog(
             onDismissRequest = { dialog = "" },
-            title = { Text("Cambiar tamaño") },
+            title = { Text(tr("Resize", "Cambiar tamaño")) },
             text = {
                 Column {
-                    Text("Se guarda una copia; el original no se toca.", fontSize = 13.sp)
+                    Text(tr("A copy is saved; the original is not touched.", "Se guarda una copia; el original no se toca."), fontSize = 13.sp)
                     listOf(75, 50, 25).forEach { p ->
-                        TextButton(onClick = { dialog = ""; vm.resize(m, p) }) { Text("$p% del tamaño original") }
+                        TextButton(onClick = { dialog = ""; vm.resize(m, p) }) { Text("$p% " + tr("of the original size", "del tamaño original")) }
                     }
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { dialog = "" }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { dialog = "" }) { Text(tr("Cancel", "Cancelar")) } }
         )
         "wall" -> AlertDialog(
             onDismissRequest = { dialog = "" },
-            title = { Text("Poner como fondo") },
+            title = { Text(tr("Set as wallpaper", "Poner como fondo")) },
             text = {
                 Column {
-                    TextButton(onClick = { dialog = ""; vm.wallpaper(m, WallpaperManager.FLAG_SYSTEM) }) { Text("Pantalla de inicio") }
-                    TextButton(onClick = { dialog = ""; vm.wallpaper(m, WallpaperManager.FLAG_LOCK) }) { Text("Pantalla de bloqueo") }
-                    TextButton(onClick = { dialog = ""; vm.wallpaper(m, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK) }) { Text("Ambas") }
+                    TextButton(onClick = { dialog = ""; vm.wallpaper(m, WallpaperManager.FLAG_SYSTEM) }) { Text(tr("Home screen", "Pantalla de inicio")) }
+                    TextButton(onClick = { dialog = ""; vm.wallpaper(m, WallpaperManager.FLAG_LOCK) }) { Text(tr("Lock screen", "Pantalla de bloqueo")) }
+                    TextButton(onClick = { dialog = ""; vm.wallpaper(m, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK) }) { Text(tr("Both", "Ambas")) }
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { dialog = "" }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { dialog = "" }) { Text(tr("Cancel", "Cancelar")) } }
         )
         "info" -> AlertDialog(
             onDismissRequest = { dialog = "" },
-            title = { Text("Detalles") },
+            title = { Text(tr("Details", "Detalles")) },
             text = {
                 Column {
-                    Text("Nombre: ${m.name}", fontSize = 14.sp)
-                    Text("Tipo: ${m.mime}", fontSize = 14.sp)
-                    Text("Tamaño: ${fmtSize(m.size)}", fontSize = 14.sp)
-                    Text("Fecha: " + SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(m.date)), fontSize = 14.sp)
-                    Text("Ruta: ${m.path}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Name: ", "Nombre: ") + m.name, fontSize = 14.sp)
+                    Text(tr("Type: ", "Tipo: ") + m.mime, fontSize = 14.sp)
+                    Text(tr("Size: ", "Tamaño: ") + fmtSize(m.size), fontSize = 14.sp)
+                    Text(tr("Date: ", "Fecha: ") + SimpleDateFormat("dd/MM/yyyy HH:mm", Lang.locale).format(Date(m.date)), fontSize = 14.sp)
+                    Text(tr("Path: ", "Ruta: ") + m.path, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            confirmButton = { TextButton(onClick = { dialog = "" }) { Text("Cerrar") } }
+            confirmButton = { TextButton(onClick = { dialog = "" }) { Text(tr("Close", "Cerrar")) } }
         )
     }
 }
@@ -430,7 +496,7 @@ fun ActionButton(a: Act) {
 
 @Composable
 fun QuickSortPanel(vm: GalleryVM, onPick: (String) -> Unit, onNew: () -> Unit, onClose: () -> Unit) {
-    val albums = remember(vm.all, vm.pinned) { vm.albums() }
+    val albums = vm.albums
     Column(
         Modifier
             .width(160.dp)
@@ -441,8 +507,8 @@ fun QuickSortPanel(vm: GalleryVM, onPick: (String) -> Unit, onNew: () -> Unit, o
             .padding(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Mover a…", Modifier.weight(1f).padding(start = 6.dp), color = Color.White, fontSize = 14.sp)
-            IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Close, "Cerrar", tint = Color.White) }
+            Text(tr("Move to…", "Mover a…"), Modifier.weight(1f).padding(start = 6.dp), color = Color.White, fontSize = 14.sp)
+            IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Close, tr("Close", "Cerrar"), tint = Color.White) }
         }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onNew() }.padding(8.dp),
@@ -450,7 +516,7 @@ fun QuickSortPanel(vm: GalleryVM, onPick: (String) -> Unit, onNew: () -> Unit, o
         ) {
             Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Nueva carpeta", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+            Text(tr("New folder", "Nueva carpeta"), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
         }
         LazyColumn {
             items(albums, key = { it.dir }) { a ->
@@ -543,115 +609,5 @@ fun ZoomableImage(m: Media, onZoom: (Boolean) -> Unit, onTap: () -> Unit, onDism
                 alpha = 1f - (pull / 1500f).coerceIn(0f, 0.6f)
             }
         )
-    }
-}
-
-// ---------------------------------------------------------------- Video
-
-fun Modifier.verticalSideGestures(onLeft: (Float) -> Unit, onRight: (Float) -> Unit): Modifier = pointerInput(Unit) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        val h = size.height.toFloat()
-        val w = size.width.toFloat()
-        // zona segura: no interferir con la barra de progreso (abajo) ni con la parte superior
-        if (down.position.y > h * 0.72f || down.position.y < h * 0.10f) return@awaitEachGesture
-        val left = down.position.x < w / 2f
-        var dx = 0f
-        var dy = 0f
-        var active = false
-        do {
-            val ev = awaitPointerEvent(PointerEventPass.Initial)
-            val c = ev.changes.firstOrNull() ?: break
-            if (ev.changes.size > 1) break
-            val ddx = c.position.x - c.previousPosition.x
-            val ddy = c.position.y - c.previousPosition.y
-            dx += ddx
-            dy += ddy
-            if (!active && abs(dy) > 28f && abs(dy) > abs(dx) * 1.5f) active = true
-            if (active) {
-                val d = -ddy / h * 1.3f
-                if (left) onLeft(d) else onRight(d)
-            }
-        } while (ev.changes.any { it.pressed })
-    }
-}
-
-@Composable
-fun VideoPage(m: Media, active: Boolean, controller: Player?, inPip: Boolean, onChrome: (Boolean) -> Unit) {
-    val ctx = LocalContext.current
-    val activity = ctx.findActivity()
-    val audio = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
-    val maxVol = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
-
-    var bright by remember {
-        val b = activity?.window?.attributes?.screenBrightness ?: -1f
-        mutableFloatStateOf(
-            if (b >= 0f) b else try {
-                android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
-            } catch (e: Exception) { 0.5f }
-        )
-    }
-    var vol by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC) / maxVol.toFloat()) }
-    var hud by remember { mutableStateOf<String?>(null) }
-    var hudBrightness by remember { mutableStateOf(true) }
-
-    LaunchedEffect(hud) {
-        if (hud != null) {
-            kotlinx.coroutines.delay(900)
-            hud = null
-        }
-    }
-
-    Box(
-        Modifier.fillMaxSize().verticalSideGestures(
-            onLeft = { d ->
-                bright = (bright + d).coerceIn(0.02f, 1f)
-                activity?.window?.let { w ->
-                    val lp = w.attributes
-                    lp.screenBrightness = bright
-                    w.attributes = lp
-                }
-                hudBrightness = true
-                hud = "Brillo ${(bright * 100).roundToInt()}%"
-            },
-            onRight = { d ->
-                vol = (vol + d).coerceIn(0f, 1f)
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, (vol * maxVol).roundToInt(), 0)
-                hudBrightness = false
-                hud = "Volumen ${(vol * 100).roundToInt()}%"
-            }
-        )
-    ) {
-        if (active && controller != null) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize().then(if (inPip) Modifier else Modifier.navigationBarsPadding().padding(bottom = 96.dp)),
-                factory = { c ->
-                    PlayerView(c).apply {
-                        useController = true
-                        setShowNextButton(false)
-                        setShowPreviousButton(false)
-                        controllerShowTimeoutMs = 3000
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> onChrome(v == View.VISIBLE) })
-                    }
-                },
-                update = { it.player = controller },
-                onRelease = { it.player = null }
-            )
-        } else {
-            Photo(m, Modifier.fillMaxSize(), full = true)
-            Icon(Icons.Default.PlayArrow, null, Modifier.align(Alignment.Center).size(64.dp), tint = Color.White)
-        }
-        hud?.let { text ->
-            Row(
-                Modifier.align(Alignment.TopCenter).padding(top = 110.dp).clip(RoundedCornerShape(50))
-                    .background(Color(0xAA000000)).padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(if (hudBrightness) Icons.Default.Brightness6 else Icons.Default.VolumeUp, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(text, color = Color.White, fontSize = 14.sp)
-            }
-        }
     }
 }

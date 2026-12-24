@@ -1,0 +1,18 @@
+name: Conservar la firma
+
+# GitHub borra lo guardado en caché si nadie lo usa en 7 días, y ahí vive la firma de la app.
+# Esto la usa cada 3 días para que las próximas versiones se puedan instalar encima de la actual.
+on:
+  schedule:
+    - cron: '17 5 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/firma
+          key: progallery-firma-v2
+          fail-on-cache-miss: true

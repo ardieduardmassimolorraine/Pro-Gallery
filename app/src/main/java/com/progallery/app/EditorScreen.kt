@@ -149,7 +149,7 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
     LaunchedEffect(m.path) {
         val b = withContext(Dispatchers.IO) { try { Repo.loadBitmap(m.path, 1280) } catch (e: Throwable) { null } }
         if (b == null) {
-            vm.toast = "No se pudo abrir la imagen para editar"
+            vm.toast = tr("Could not open the image for editing", "No se pudo abrir la imagen para editar")
             vm.pop()
             return@LaunchedEffect
         }
@@ -175,40 +175,40 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Black),
                 navigationIcon = {
-                    IconButton(onClick = { if (st != EditState()) discard = true else vm.pop() }) { Icon(Icons.Default.Close, "Cerrar") }
+                    IconButton(onClick = { if (st != EditState()) discard = true else vm.pop() }) { Icon(Icons.Default.Close, tr("Close", "Cerrar")) }
                 },
                 title = {},
                 actions = {
                     IconButton(enabled = undo.isNotEmpty(), onClick = { doUndo() }) {
-                        Icon(Icons.Default.Undo, "Deshacer", modifier = Modifier.alpha(if (undo.isNotEmpty()) 1f else 0.35f))
+                        Icon(Icons.Default.Undo, tr("Undo", "Deshacer"), modifier = Modifier.alpha(if (undo.isNotEmpty()) 1f else 0.35f))
                     }
                     IconButton(enabled = redo.isNotEmpty(), onClick = { doRedo() }) {
-                        Icon(Icons.Default.Redo, "Rehacer", modifier = Modifier.alpha(if (redo.isNotEmpty()) 1f else 0.35f))
+                        Icon(Icons.Default.Redo, tr("Redo", "Rehacer"), modifier = Modifier.alpha(if (redo.isNotEmpty()) 1f else 0.35f))
                     }
                     Box(
                         Modifier.size(48.dp).pointerInput(Unit) {
                             detectTapGestures(onPress = { showOriginal = true; tryAwaitRelease(); showOriginal = false })
                         },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Compare, "Mantén para ver el original") }
+                    ) { Icon(Icons.Default.Compare, tr("Hold to see the original", "Mantén para ver el original")) }
                     Button(
                         enabled = !saving && src != null,
                         onClick = {
                             if (st == EditState()) {
-                                vm.toast = "No hiciste cambios"
+                                vm.toast = tr("No changes made", "No hiciste cambios")
                             } else {
                                 saving = true
                                 scope.launch {
                                     val ok = withContext(Dispatchers.IO) { Pipeline.saveEdited(ctx, m, st) }
                                     saving = false
-                                    vm.toast = if (ok) "Guardada como copia (_edit)" else "No se pudo guardar"
+                                    vm.toast = if (ok) tr("Saved as a copy (_edit)", "Guardada como copia (_edit)") else tr("Could not save", "No se pudo guardar")
                                     if (ok) { vm.refresh(); vm.pop() }
                                 }
                             }
                         },
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         modifier = Modifier.padding(horizontal = 8.dp)
-                    ) { Text("Guardar") }
+                    ) { Text(tr("Save", "Guardar")) }
                 }
             )
         }
@@ -284,11 +284,11 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                 }
                 Row(Modifier.fillMaxWidth().navigationBarsPadding()) {
                     val tabs = listOf(
-                        "Filtros" to Icons.Default.AutoAwesome,
-                        "Ajustes" to Icons.Default.Tune,
-                        "Recorte" to Icons.Default.Crop,
-                        "Texto" to Icons.Default.TextFields,
-                        "Dibujo" to Icons.Default.Brush
+                        tr("Filters", "Filtros") to Icons.Default.AutoAwesome,
+                        tr("Adjust", "Ajustes") to Icons.Default.Tune,
+                        tr("Crop", "Recorte") to Icons.Default.Crop,
+                        tr("Text", "Texto") to Icons.Default.TextFields,
+                        tr("Draw", "Dibujo") to Icons.Default.Brush
                     )
                     tabs.forEachIndexed { i, (label, icon) ->
                         val on = tool == i
@@ -312,14 +312,14 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
     if (discard) {
         AlertDialog(
             onDismissRequest = { discard = false },
-            title = { Text("¿Descartar los cambios?") },
-            text = { Text("Perderás lo que editaste. El original no se toca.") },
-            confirmButton = { TextButton(onClick = { discard = false; vm.pop() }) { Text("Descartar", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { discard = false }) { Text("Seguir editando") } }
+            title = { Text(tr("Discard changes?", "¿Descartar los cambios?")) },
+            text = { Text(tr("Your edits will be lost. The original is not touched.", "Perderás lo que editaste. El original no se toca.")) },
+            confirmButton = { TextButton(onClick = { discard = false; vm.pop() }) { Text(tr("Discard", "Descartar"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { discard = false }) { Text(tr("Keep editing", "Seguir editando")) } }
         )
     }
     if (textDialog == "new") {
-        TextInputDialog("Añadir texto", "", "Añadir", { textDialog = "" }) { t ->
+        TextInputDialog(tr("Add text", "Añadir texto"), "", tr("Add", "Añadir"), { textDialog = "" }) { t ->
             textDialog = ""
             val id = System.nanoTime()
             apply(st.copy(texts = st.texts + TextItem(id, t, 0.5f, 0.5f, 0.07f, PALETTE[0], true)))
@@ -329,7 +329,7 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
     if (textDialog == "edit") {
         val cur = st.texts.firstOrNull { it.id == selText }
         if (cur == null) textDialog = "" else {
-            TextInputDialog("Editar texto", cur.text, "Guardar", { textDialog = "" }) { t ->
+            TextInputDialog(tr("Edit text", "Editar texto"), cur.text, tr("Save", "Guardar"), { textDialog = "" }) { t ->
                 textDialog = ""
                 apply(st.copy(texts = st.texts.map { if (it.id == cur.id) it.copy(text = t) else it }))
             }
@@ -353,14 +353,14 @@ private fun FilterPanel(st: EditState, thumbs: List<Bitmap>, onApply: (EditState
                         thumbs.getOrNull(i)?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                     }
                     Text(
-                        Filters.all[i].name, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp),
+                        label(Filters.all[i].name), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp),
                         color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
         if (st.filter != 0) {
-            LabeledSlider("Intensidad", st.filterAmt * 100f, 0f, 100f, onChange = { onLive(st.copy(filterAmt = it / 100f)) }, onFinish = onCommit)
+            LabeledSlider(tr("Strength", "Intensidad"), st.filterAmt * 100f, 0f, 100f, onChange = { onLive(st.copy(filterAmt = it / 100f)) }, onFinish = onCommit)
         }
     }
 }
@@ -376,12 +376,12 @@ private fun AdjustPanel(st: EditState, idx: Int, onIdx: (Int) -> Unit, onLive: (
                 FilterChip(
                     selected = idx == i,
                     onClick = { onIdx(i) },
-                    label = { Text(ad.label + if (used) " •" else "") }
+                    label = { Text(label(ad.label) + if (used) " •" else "") }
                 )
             }
         }
         LabeledSlider(
-            a.label, a.get(st), a.min, a.max,
+            label(a.label), a.get(st), a.min, a.max,
             onChange = { onLive(a.set(st, it)) },
             onFinish = onCommit,
             onReset = { onLive(a.set(st, 0f)); onCommit() }
@@ -400,17 +400,17 @@ private fun CropPanel(st: EditState, iw: Float, ih: Float, onApply: (EditState) 
                         val r = ratioFor(i, iw / ih)
                         onApply(st.copy(cropRatio = i, crop = if (r > 0f) fitCrop(r, iw, ih) else st.crop))
                     },
-                    label = { Text(ASPECTS[i].first) }
+                    label = { Text(label(ASPECTS[i].first)) }
                 )
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            IconButton(onClick = { onApply(st.copy(rot = (st.rot + 3) % 4, crop = CropRect(), cropRatio = 0)) }) { Icon(Icons.Default.RotateLeft, "Girar izquierda") }
-            IconButton(onClick = { onApply(st.copy(rot = (st.rot + 1) % 4, crop = CropRect(), cropRatio = 0)) }) { Icon(Icons.Default.RotateRight, "Girar derecha") }
-            IconButton(onClick = { onApply(st.copy(flip = !st.flip)) }) { Icon(Icons.Default.Flip, "Voltear") }
-            TextButton(onClick = { onApply(st.copy(crop = CropRect(), cropRatio = 0, straighten = 0f)) }) { Text("Restablecer") }
+            IconButton(onClick = { onApply(st.copy(rot = (st.rot + 3) % 4, crop = CropRect(), cropRatio = 0)) }) { Icon(Icons.Default.RotateLeft, tr("Rotate left", "Girar izquierda")) }
+            IconButton(onClick = { onApply(st.copy(rot = (st.rot + 1) % 4, crop = CropRect(), cropRatio = 0)) }) { Icon(Icons.Default.RotateRight, tr("Rotate right", "Girar derecha")) }
+            IconButton(onClick = { onApply(st.copy(flip = !st.flip)) }) { Icon(Icons.Default.Flip, tr("Flip", "Voltear")) }
+            TextButton(onClick = { onApply(st.copy(crop = CropRect(), cropRatio = 0, straighten = 0f)) }) { Text(tr("Reset", "Restablecer")) }
         }
-        LabeledSlider("Enderezar", st.straighten, -45f, 45f, onChange = { onLive(st.copy(straighten = it)) }, onFinish = onCommit, unit = "°")
+        LabeledSlider(tr("Straighten", "Enderezar"), st.straighten, -45f, 45f, onChange = { onLive(st.copy(straighten = it)) }, onFinish = onCommit, unit = "°")
     }
 }
 
@@ -422,23 +422,23 @@ private fun TextPanel(
     val sel = st.texts.firstOrNull { it.id == selId }
     Column {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onAdd) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Añadir texto") }
+            Button(onClick = onAdd) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text(tr("Add text", "Añadir texto")) }
             if (sel != null) {
-                TextButton(onClick = onEdit) { Text("Editar") }
+                TextButton(onClick = onEdit) { Text(tr("Edit", "Editar")) }
                 IconButton(onClick = { onApply(st.copy(texts = st.texts.map { if (it.id == sel.id) it.copy(bold = !it.bold) else it })) }) {
-                    Icon(Icons.Default.FormatBold, "Negrita", tint = if (sel.bold) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Default.FormatBold, tr("Bold", "Negrita"), tint = if (sel.bold) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = { onApply(st.copy(texts = st.texts.filter { it.id != sel.id })); onSelect(null) }) { Icon(Icons.Default.Delete, "Quitar texto") }
+                IconButton(onClick = { onApply(st.copy(texts = st.texts.filter { it.id != sel.id })); onSelect(null) }) { Icon(Icons.Default.Delete, tr("Remove text", "Quitar texto")) }
             }
         }
         if (sel != null) {
             ColorRow(sel.color) { c -> onApply(st.copy(texts = st.texts.map { if (it.id == sel.id) it.copy(color = c) else it })) }
-            LabeledSlider("Tamaño", sel.size * 100f, 2f, 20f,
+            LabeledSlider(tr("Size", "Tamaño"), sel.size * 100f, 2f, 20f,
                 onChange = { v -> onLive(st.copy(texts = st.texts.map { if (it.id == sel.id) it.copy(size = v / 100f) else it })) },
                 onFinish = onCommit)
         } else {
             Text(
-                if (st.texts.isEmpty()) "Añade un texto y arrástralo sobre la foto." else "Toca un texto en la foto para editarlo.",
+                if (st.texts.isEmpty()) tr("Add text and drag it over the photo.", "Añade un texto y arrástralo sobre la foto.") else tr("Tap a text on the photo to edit it.", "Toca un texto en la foto para editarlo."),
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -449,10 +449,10 @@ private fun TextPanel(
 private fun DrawPanel(st: EditState, color: Int, onColor: (Int) -> Unit, size: Float, onSize: (Float) -> Unit, onApply: (EditState) -> Unit) {
     Column {
         ColorRow(color, onColor)
-        LabeledSlider("Grosor", size * 1000f, 3f, 40f, onChange = { onSize(it / 1000f) }, onFinish = {})
+        LabeledSlider(tr("Thickness", "Grosor"), size * 1000f, 3f, 40f, onChange = { onSize(it / 1000f) }, onFinish = {})
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(enabled = st.strokes.isNotEmpty(), onClick = { onApply(st.copy(strokes = st.strokes.dropLast(1))) }) { Text("Deshacer trazo") }
-            TextButton(enabled = st.strokes.isNotEmpty(), onClick = { onApply(st.copy(strokes = emptyList())) }) { Text("Borrar todo") }
+            TextButton(enabled = st.strokes.isNotEmpty(), onClick = { onApply(st.copy(strokes = st.strokes.dropLast(1))) }) { Text(tr("Undo stroke", "Deshacer trazo")) }
+            TextButton(enabled = st.strokes.isNotEmpty(), onClick = { onApply(st.copy(strokes = emptyList())) }) { Text(tr("Clear all", "Borrar todo")) }
         }
     }
 }

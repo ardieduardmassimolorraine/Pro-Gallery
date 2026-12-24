@@ -11,8 +11,8 @@ android {
         applicationId = "com.progallery.app"
         minSdk = 28
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.0"
+        versionCode = 4
+        versionName = "4"
     }
 
     // en GitHub la firma se guarda entre compilaciones para poder actualizar sin desinstalar
@@ -54,4 +54,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.3.1")
     implementation("androidx.media3:media3-ui:1.3.1")
     implementation("androidx.media3:media3-session:1.3.1")
+    // compila por adelantado el código de la app al instalarla: arranca y desliza más suave
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
 }

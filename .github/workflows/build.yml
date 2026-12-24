@@ -34,15 +34,23 @@ jobs:
           FIRMA: /home/runner/firma/debug.keystore
         run: |
           gradle lintDebug assembleRelease --no-daemon --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk ProGallery.apk
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release.apk "ProGallery-v$VERSION.apk"
+      - name: Comprobar que se puede actualizar sobre la app instalada
+        run: |
+          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
+          $APKSIGNER verify --print-certs ProGallery-v*.apk | tee cert.txt
+          # si la firma cambiara, el teléfono pediría desinstalar: mejor no publicar
+          grep -q 3a78ed80fd59f02384169280c6d8903df76f2615cba5bc4bfffe3e75ea7f41da cert.txt
       - name: Guardar APK como artefacto
         uses: actions/upload-artifact@v4
         with:
           name: ProGallery-APK
-          path: ProGallery.apk
+          path: ProGallery-v*.apk
       - name: Publicar en Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Pro Gallery build ${{ github.run_number }}
-          files: ProGallery.apk
+          name: Pro Gallery v${{ env.VERSION }}
+          files: ProGallery-v*.apk

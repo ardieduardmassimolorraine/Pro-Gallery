@@ -36,33 +36,39 @@ data class Album(val dir: String, val name: String, val items: List<Media>, val 
 class Prefs(ctx: Context) {
     private val sp = ctx.getSharedPreferences("progallery", Context.MODE_PRIVATE)
 
-    var theme: Int
-        get() = sp.getInt("theme", 0)
-        set(v) { sp.edit().putInt("theme", v).apply() }
-    var columns: Int
-        get() = sp.getInt("columns", 3)
-        set(v) { sp.edit().putInt("columns", v).apply() }
-    var sortBy: Int
-        get() = sp.getInt("sortBy", 0)
-        set(v) { sp.edit().putInt("sortBy", v).apply() }
-    var sortDesc: Boolean
-        get() = sp.getBoolean("sortDesc", true)
-        set(v) { sp.edit().putBoolean("sortDesc", v).apply() }
-    var bgPlay: Boolean
-        get() = sp.getBoolean("bgPlay", true)
-        set(v) { sp.edit().putBoolean("bgPlay", v).apply() }
-    var pinHash: String?
-        get() = sp.getString("pinHash", null)
-        set(v) { sp.edit().putString("pinHash", v).apply() }
-    var viewMode: Int
-        get() = sp.getInt("viewMode", 0)
-        set(v) { sp.edit().putInt("viewMode", v).apply() }
-    var favorites: Set<String>
-        get() = sp.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
-        set(v) { sp.edit().putStringSet("favorites", v.toSet()).apply() }
-    var pinned: Set<String>
-        get() = sp.getStringSet("pinned", emptySet())?.toSet() ?: emptySet()
-        set(v) { sp.edit().putStringSet("pinned", v.toSet()).apply() }
+    private fun int(k: String, d: Int) = sp.getInt(k, d)
+    private fun put(k: String, v: Int) = sp.edit().putInt(k, v).apply()
+    private fun bool(k: String, d: Boolean) = sp.getBoolean(k, d)
+    private fun put(k: String, v: Boolean) = sp.edit().putBoolean(k, v).apply()
+    private fun set(k: String) = sp.getStringSet(k, emptySet())?.toSet() ?: emptySet()
+    private fun put(k: String, v: Set<String>) = sp.edit().putStringSet(k, v.toSet()).apply()
+
+    var theme: Int get() = int("theme", 0); set(v) = put("theme", v)
+    var spanish: Boolean get() = bool("spanish", false); set(v) = put("spanish", v)
+    var columns: Int get() = int("columns", 3); set(v) = put("columns", v)
+    var videoColumns: Int get() = int("videoColumns", 1); set(v) = put("videoColumns", v)
+    var albumColumns: Int get() = int("albumColumns", 2); set(v) = put("albumColumns", v)
+    var viewMode: Int get() = int("viewMode", 0); set(v) = put("viewMode", v)
+    var sortBy: Int get() = int("sortBy", 0); set(v) = put("sortBy", v)
+    var sortDesc: Boolean get() = bool("sortDesc", true); set(v) = put("sortDesc", v)
+    var bgPlay: Boolean get() = bool("bgPlay", true); set(v) = put("bgPlay", v)
+    var corner: Int get() = int("corner", 1); set(v) = put("corner", v)
+    var gap: Int get() = int("gap", 1); set(v) = put("gap", v)
+    var glow: Boolean get() = bool("glow", true); set(v) = put("glow", v)
+    var animations: Boolean get() = bool("animations", true); set(v) = put("animations", v)
+    var startTab: Int get() = int("startTab", 0); set(v) = put("startTab", v)
+    var topFolders: Boolean get() = bool("topFolders", true); set(v) = put("topFolders", v)
+    var pinHash: String? get() = sp.getString("pinHash", null); set(v) { sp.edit().putString("pinHash", v).apply() }
+    var favorites: Set<String> get() = set("favorites"); set(v) = put("favorites", v)
+    var pinned: Set<String> get() = set("pinned"); set(v) = put("pinned", v)
+
+    /** cuántas veces se abrió cada carpeta */
+    var opens: Map<String, Int>
+        get() = set("opens").mapNotNull {
+            val i = it.lastIndexOf('\t')
+            if (i < 0) null else it.substring(0, i) to (it.substring(i + 1).toIntOrNull() ?: 0)
+        }.toMap()
+        set(v) = put("opens", v.map { it.key + "\t" + it.value }.toSet())
 }
 
 fun hashPin(pin: String): String =
@@ -327,21 +333,24 @@ class Store(private val folder: String) {
         val d = ensure()
         val index = readIndex()
         var n = 0
+        var failed = false
         val scanPaths = ArrayList<String>()
         for (m in items) {
             val vname = (System.currentTimeMillis().toString() + "_" + n + "_" + m.name).replace('\t', ' ').replace('\n', ' ')
             val dest = File(d, vname)
-            index[vname] = m.path.replace('\t', ' ').replace('\n', ' ')
-            writeIndex(index)
+            val origin = m.path.replace('\t', ' ').replace('\n', ' ')
+            index[vname] = origin
+            idx().appendText(vname + "\t" + origin + "\n")
             if (Repo.moveFile(File(m.path), dest)) {
                 n++
                 scanPaths.add(m.path)
                 scanPaths.add(dest.path)
             } else {
                 index.remove(vname)
-                writeIndex(index)
+                failed = true
             }
         }
+        if (failed) writeIndex(index)
         Repo.scan(ctx, *scanPaths.toTypedArray())
         return n
     }

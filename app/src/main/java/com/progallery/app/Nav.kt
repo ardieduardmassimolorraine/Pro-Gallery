@@ -2,6 +2,15 @@ package com.progallery.app
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -42,17 +51,30 @@ fun AppRoot(vm: GalleryVM, onRequestAccess: () -> Unit) {
     BackHandler(enabled = vm.stack.size > 1) { vm.pop() }
 
     val holder = rememberSaveableStateHolder()
-    val s = vm.screen
-    holder.SaveableStateProvider(s.key) {
-        when (s) {
-            is Screen.Home -> HomeScreen(vm)
-            is Screen.AlbumView -> AlbumScreen(vm, s.dir)
-            is Screen.Viewer -> ViewerScreen(vm, s.items, s.index, s.store)
-            is Screen.Organize -> OrganizeScreen(vm, s.items)
-            is Screen.Search -> SearchScreen(vm)
-            is Screen.Editor -> EditorScreen(vm, s.media)
-            is Screen.Trash -> TrashScreen(vm)
-            is Screen.Settings -> SettingsScreen(vm)
+    val animate = vm.animations
+    AnimatedContent(
+        targetState = vm.screen,
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentKey = { it.key },
+        transitionSpec = {
+            if (animate) (fadeIn(tween(170)) + scaleIn(tween(210), initialScale = 0.95f)) togetherWith fadeOut(tween(110))
+            else EnterTransition.None togetherWith ExitTransition.None
+        },
+        label = "screen"
+    ) { s ->
+        holder.SaveableStateProvider(s.key) {
+            when (s) {
+                is Screen.Home -> HomeScreen(vm)
+                is Screen.AlbumView -> AlbumScreen(vm, s.dir)
+                is Screen.Viewer -> ViewerScreen(vm, s.items, s.index, s.store)
+                is Screen.Organize -> OrganizeScreen(vm, s.items)
+                is Screen.Search -> SearchScreen(vm)
+                is Screen.Editor -> EditorScreen(vm, s.media)
+                is Screen.VaultPick -> VaultPickScreen(vm)
+                is Screen.Storage -> StorageScreen(vm)
+                is Screen.Trash -> TrashScreen(vm)
+                is Screen.Settings -> SettingsScreen(vm)
+            }
         }
     }
 }
@@ -66,14 +88,16 @@ fun PermissionScreen(onRequest: () -> Unit) {
     ) {
         Icon(Icons.Default.PhotoAlbum, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(20.dp))
-        Text("GALERÍA PRO", fontSize = 26.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, letterSpacing = 3.sp)
+        Text("Pro Gallery", fontSize = 34.sp, fontWeight = FontWeight.Black, style = neonText())
         Spacer(Modifier.height(12.dp))
         Text(
-            "Para mostrar tus fotos y videos, moverlos entre carpetas y ocultarlos sin riesgo de perderlos, " +
-                "necesito acceso a tus archivos. Todo se queda en tu teléfono: la app no usa internet.",
+            tr(
+                "To show your photos and videos, move them between folders and hide them safely, I need access to your files. Everything stays on your phone: the app does not use the internet.",
+                "Para mostrar tus fotos y videos, moverlos entre carpetas y ocultarlos sin riesgo de perderlos, necesito acceso a tus archivos. Todo se queda en tu teléfono: la app no usa internet."
+            ),
             textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(24.dp))
-        Button(onClick = onRequest) { Text("Conceder acceso") }
+        Button(onClick = onRequest) { Text(tr("Allow access", "Conceder acceso")) }
     }
 }

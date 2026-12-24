@@ -12,9 +12,9 @@ import com.bumptech.glide.signature.ObjectKey
 /** Tamaño de miniatura: hasta 384 px Android entrega la miniatura que ya tiene guardada (rapidísimo, también en video). */
 const val THUMB = 360
 
-fun ImageView.loadThumb(m: Media) {
+fun ImageView.loadThumb(m: Media, w: Int = THUMB, h: Int = THUMB) {
     Glide.with(this).load(m.uri)
-        .override(THUMB, THUMB)
+        .override(w, h)
         .format(DecodeFormat.PREFER_RGB_565)
         .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
         .signature(ObjectKey("${m.path}:${m.size}:${m.date}"))

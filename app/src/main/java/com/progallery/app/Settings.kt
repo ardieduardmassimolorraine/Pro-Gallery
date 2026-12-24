@@ -34,25 +34,37 @@ import androidx.compose.ui.unit.sp
 fun SettingsScreen(vm: GalleryVM) {
     val ctx = LocalContext.current
     var pinDialog by remember { mutableStateOf(false) }
-    val photos = vm.all.filter { !it.isVideo }
-    val videos = vm.all.filter { it.isVideo }
-    val ps = photos.sumOf { it.size }
-    val vs = videos.sumOf { it.size }
+    val photos = remember(vm.all) { vm.all.filter { !it.isVideo } }
+    val videos = remember(vm.all) { vm.all.filter { it.isVideo } }
+    val ps = remember(photos) { photos.sumOf { it.size } }
+    val vs = remember(videos) { videos.sumOf { it.size } }
+    val version = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (e: Exception) { "" } }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-        Header("Ajustes", "Galería Pro 2.0", back = { vm.pop() }) {}
+        Header(tr("Settings", "Ajustes"), "Pro Gallery", back = { vm.pop() }) {}
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).navigationBarsPadding()) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Accent).padding(20.dp)) {
-                Text("Tu galería ocupa", color = Color(0xCCFFFFFF), fontSize = 13.sp)
+            Column(
+                Modifier.fillMaxWidth().neon(RoundedCornerShape(26.dp), 1.5.dp, 18.dp).clip(RoundedCornerShape(26.dp))
+                    .background(Accent).clickable { vm.push(Screen.Storage) }.padding(20.dp)
+            ) {
+                Text(tr("Your gallery uses", "Tu galería ocupa"), color = Color(0xCCFFFFFF), fontSize = 13.sp)
                 Text(fmtSize(ps + vs), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
                 val frac = if (ps + vs > 0) ps.toFloat() / (ps + vs) else 0.5f
                 Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).clip(CircleShape).background(Color(0x55000000))) {
                     Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Color.White))
                 }
-                Text("${photos.size} fotos (${fmtSize(ps)})  ·  ${videos.size} videos (${fmtSize(vs)})", color = Color.White, fontSize = 12.sp)
+                Text(
+                    "${photos.size} " + tr("photos", "fotos") + " (${fmtSize(ps)})  ·  ${videos.size} videos (${fmtSize(vs)})",
+                    color = Color.White, fontSize = 12.sp
+                )
+                Text(tr("See the biggest files  →", "Ver los archivos más pesados  →"), Modifier.padding(top = 10.dp), color = Color.White, fontWeight = FontWeight.Bold)
             }
 
-            Card("Color de la app") {
+            Card(tr("Language", "Idioma")) {
+                Choices(listOf("English", "Español"), if (Lang.es) 1 else 0) { vm.updateSpanish(it == 1) }
+            }
+
+            Card(tr("Color", "Color")) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
                     AppThemes.forEachIndexed { i, t ->
                         Box(
@@ -63,38 +75,53 @@ fun SettingsScreen(vm: GalleryVM) {
                         ) { if (vm.themeIndex == i) Icon(Icons.Default.Check, t.name, tint = Color.White) }
                     }
                 }
+                Toggle(Icons.Default.AutoAwesome, tr("Neon glow", "Brillo neón"), vm.glow) { vm.updateGlow(it) }
+                Toggle(Icons.Default.Animation, tr("Animations", "Animaciones"), vm.animations) { vm.updateAnimations(it) }
             }
 
-            Card("Vista") {
-                Item(Icons.Default.GridView, "Estilo", listOf("Cuadrícula", "Mosaico", "Lista")[vm.viewMode.coerceIn(0, 2)]) {
-                    vm.updateViewMode((vm.viewMode + 1) % 3)
-                }
-                Item(Icons.Default.ViewColumn, "Columnas", "${vm.columns}  ·  también puedes pellizcar") {
-                    vm.updateColumns(if (vm.columns >= 6) 2 else vm.columns + 1)
-                }
+            Card(tr("Gallery layout", "Diseño de la galería")) {
+                Choices(listOf(tr("Grid", "Cuadrícula"), tr("Mosaic", "Mosaico"), tr("List", "Lista")), vm.viewMode) { vm.updateViewMode(it) }
+                Sub(tr("Photos per row", "Fotos por fila"))
+                Choices((2..6).map { "$it" }, vm.columns - 2) { vm.updateColumns(it + 2) }
+                Sub(tr("Videos per row", "Videos por fila"))
+                Choices(listOf("1", "2", "3"), vm.videoColumns - 1) { vm.updateVideoColumns(it + 1) }
+                Sub(tr("Albums per row", "Álbumes por fila"))
+                Choices((2..5).map { "$it" }, vm.albumColumns - 2) { vm.updateAlbumColumns(it + 2) }
+                Sub(tr("Thumbnail corners", "Esquinas de las miniaturas"))
+                Choices(listOf(tr("Square", "Rectas"), tr("Soft", "Suaves"), tr("Round", "Redondas")), vm.corner) { vm.updateCorner(it) }
+                Sub(tr("Space between photos", "Espacio entre fotos"))
+                Choices(listOf(tr("None", "Nada"), tr("Thin", "Fino"), tr("Wide", "Amplio")), vm.gap) { vm.updateGap(it) }
+                Toggle(Icons.Default.Folder, tr("Most used folders on top", "Carpetas más usadas arriba"), vm.topFolders) { vm.updateTopFolders(it) }
+                Sub(tr("Open the app on", "Abrir la app en"))
+                Choices((0 until TAB_COUNT - 1).map { tabName(it) }, vm.startTab) { vm.updateStartTab(it) }
+                Spacer(Modifier.height(10.dp))
             }
 
-            Card("Reproducción") {
-                Item(Icons.Default.Headphones, "Seguir sonando con pantalla apagada", null, { Switch(vm.bgPlay, { vm.updateBgPlay(it) }) }) {
-                    vm.updateBgPlay(!vm.bgPlay)
-                }
+            Card(tr("Playback", "Reproducción")) {
+                Toggle(Icons.Default.Headphones, tr("Keep playing with the screen off", "Seguir sonando con pantalla apagada"), vm.bgPlay) { vm.updateBgPlay(it) }
             }
 
-            Card("Privacidad y limpieza") {
-                Item(Icons.Default.Lock, "PIN de la bóveda", if (vm.pinSet) "Activado · toca para cambiar" else "Sin PIN · toca para crear") { pinDialog = true }
-                if (vm.pinSet) Item(Icons.Default.LockOpen, "Quitar PIN", null) { vm.setPin(null) }
-                Item(Icons.Default.Delete, "Papelera", "${vm.trash.size} archivos · se borran a los 30 días") { vm.push(Screen.Trash) }
+            Card(tr("Privacy and cleanup", "Privacidad y limpieza")) {
+                Item(Icons.Default.Lock, tr("Vault PIN", "PIN de la bóveda"), if (vm.pinSet) tr("On · tap to change", "Activado · toca para cambiar") else tr("Off · tap to create", "Sin PIN · toca para crear")) { pinDialog = true }
+                if (vm.pinSet) Item(Icons.Default.LockOpen, tr("Remove PIN", "Quitar PIN"), null) { vm.setPin(null) }
+                Item(Icons.Default.Delete, tr("Trash", "Papelera"), "${vm.trash.size} " + tr("files · deleted after 30 days", "archivos · se borran a los 30 días")) { vm.push(Screen.Trash) }
             }
 
-            Card("Permisos") {
+            Card(tr("Permissions", "Permisos")) {
                 val all = hasFullAccess(ctx)
-                Item(Icons.Default.VerifiedUser, "Acceso a tus archivos", if (all) "Concedido" else "Falta · toca para conceder") {
+                Item(Icons.Default.VerifiedUser, tr("Access to your files", "Acceso a tus archivos"), if (all) tr("Allowed", "Concedido") else tr("Missing · tap to allow", "Falta · toca para conceder")) {
                     val action = if (!all && android.os.Build.VERSION.SDK_INT >= 30) android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION
                     else android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
                     ctx.startActivity(Intent(action, Uri.parse("package:" + ctx.packageName)))
                 }
             }
-            Spacer(Modifier.height(28.dp))
+
+            // pie de página
+            Column(Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Pro Gallery", fontSize = 22.sp, fontWeight = FontWeight.Black, style = neonText())
+                Text("Atlas Company", Modifier.padding(top = 4.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Version ", "Versión ") + version, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 
@@ -102,7 +129,7 @@ fun SettingsScreen(vm: GalleryVM) {
         var pin by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { pinDialog = false },
-            title = { Text("Nuevo PIN (4 a 8 dígitos)") },
+            title = { Text(tr("New PIN (4 to 8 digits)", "Nuevo PIN (4 a 8 dígitos)")) },
             text = {
                 OutlinedTextField(
                     value = pin,
@@ -112,8 +139,8 @@ fun SettingsScreen(vm: GalleryVM) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
                 )
             },
-            confirmButton = { TextButton(enabled = pin.length >= 4, onClick = { vm.setPin(pin); pinDialog = false }) { Text("Guardar") } },
-            dismissButton = { TextButton(onClick = { pinDialog = false }) { Text("Cancelar") } }
+            confirmButton = { TextButton(enabled = pin.length >= 4, onClick = { vm.setPin(pin); pinDialog = false }) { Text(tr("Save", "Guardar")) } },
+            dismissButton = { TextButton(onClick = { pinDialog = false }) { Text(tr("Cancel", "Cancelar")) } }
         )
     }
 }
@@ -122,6 +149,21 @@ fun SettingsScreen(vm: GalleryVM) {
 private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) {
     Text(title, Modifier.padding(start = 8.dp, top = 22.dp, bottom = 8.dp), fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant), content = content)
+}
+
+@Composable
+private fun Sub(text: String) = Text(text, Modifier.padding(start = 16.dp, top = 6.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun Choices(options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEachIndexed { i, label -> FilterChip(selected = selected == i, onClick = { onPick(i) }, label = { Text(label) }) }
+    }
+}
+
+@Composable
+private fun Toggle(icon: ImageVector, title: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    Item(icon, title, null, { Switch(value, onChange) }) { onChange(!value) }
 }
 
 @Composable

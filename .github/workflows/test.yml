@@ -11,6 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { name: a28, api: 28, script: tools/ui_test.py }
+          - { name: a29, api: 29, script: tools/ui_test.py }
           - { name: perf, api: 28, script: tools/perf_test.py }
     steps:
       - uses: actions/checkout@v4

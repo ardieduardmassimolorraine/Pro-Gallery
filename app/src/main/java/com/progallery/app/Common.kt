@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -94,7 +95,7 @@ fun shareMedia(ctx: Context, list: List<Media>) {
             .setType("*/*")
     }
     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    try { ctx.startActivity(Intent.createChooser(i, "Compartir")) } catch (e: Exception) { }
+    try { ctx.startActivity(Intent.createChooser(i, tr("Share", "Compartir"))) } catch (e: Exception) { }
 }
 
 fun openExternal(ctx: Context, m: Media, action: String, title: String) {
@@ -103,25 +104,25 @@ fun openExternal(ctx: Context, m: Media, action: String, title: String) {
     try {
         ctx.startActivity(Intent.createChooser(i, title))
     } catch (e: Exception) {
-        Toast.makeText(ctx, "No hay una app para esto", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, tr("No app can do this", "No hay una app para esto"), Toast.LENGTH_SHORT).show()
     }
 }
 
 data class Act(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
 class Sel {
-    val paths = androidx.compose.runtime.mutableStateListOf<String>()
+    var paths by mutableStateOf<Set<String>>(emptySet())
     val active: Boolean get() = paths.isNotEmpty()
-    fun toggle(p: String) { if (!paths.remove(p)) paths.add(p) }
-    fun clear() { paths.clear() }
+    fun clear() { paths = emptySet() }
 }
 
 @Composable
-fun EmptyState(text: String, icon: ImageVector) {
+fun EmptyState(text: String, icon: ImageVector, action: String? = null, onAction: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.outline)
         Spacer(Modifier.height(12.dp))
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, fontSize = 15.sp)
+        if (action != null) Button(onClick = onAction, modifier = Modifier.padding(top = 18.dp).neon(CircleShape)) { Text(action) }
     }
 }
 
@@ -133,7 +134,7 @@ fun TextInputDialog(title: String, initial: String, okLabel: String, onDismiss: 
         title = { Text(title) },
         text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
         confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onOk(text) }) { Text(okLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel", "Cancelar")) } }
     )
 }
 
@@ -141,7 +142,7 @@ fun TextInputDialog(title: String, initial: String, okLabel: String, onDismiss: 
 @Composable
 fun CircleBtn(icon: ImageVector, label: String, tint: Color = Color.Unspecified, onClick: () -> Unit) {
     Box(
-        Modifier.padding(start = 8.dp).size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable { onClick() },
+        Modifier.padding(start = 6.dp).size(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable { onClick() },
         contentAlignment = Alignment.Center
     ) { Icon(icon, label, Modifier.size(21.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurface else tint) }
 }
@@ -149,7 +150,7 @@ fun CircleBtn(icon: ImageVector, label: String, tint: Color = Color.Unspecified,
 /** Selector de carpeta con portadas. */
 @Composable
 fun AlbumPickerDialog(vm: GalleryVM, title: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    val albums = remember(vm.all, vm.pinned) { vm.albums() }
+    val albums = vm.albums
     var creating by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
         Text(title, Modifier.padding(start = 20.dp, bottom = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -165,7 +166,7 @@ fun AlbumPickerDialog(vm: GalleryVM, title: String, onDismiss: () -> Unit, onPic
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Accent), contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Add, null, Modifier.size(34.dp), tint = Color.White)
                     }
-                    Text("Nueva carpeta", fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+                    Text(tr("New folder", "Nueva carpeta"), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
                 }
             }
             items(albums, key = { it.dir }) { a ->
@@ -176,5 +177,5 @@ fun AlbumPickerDialog(vm: GalleryVM, title: String, onDismiss: () -> Unit, onPic
             }
         }
     }
-    if (creating) TextInputDialog("Nueva carpeta", "", "Crear", { creating = false }) { creating = false; onPick(vm.folderPath(it)) }
+    if (creating) TextInputDialog(tr("New folder", "Nueva carpeta"), "", tr("Create", "Crear"), { creating = false }) { creating = false; onPick(vm.folderPath(it)) }
 }

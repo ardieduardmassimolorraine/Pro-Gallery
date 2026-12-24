@@ -1,30 +1,59 @@
 package com.progallery.app
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-data class AppTheme(val name: String, val accent: Color, val accent2: Color, val bg: Color, val surface: Color)
+class AppTheme(val en: String, val es: String, val accent: Color, val accent2: Color, val bg: Color, val surface: Color) {
+    val name: String get() = tr(en, es)
+}
 
 val AppThemes = listOf(
-    AppTheme("Rubí", Color(0xFFFF2D4F), Color(0xFFB0002E), Color(0xFF0C090B), Color(0xFF1B1519)),
-    AppTheme("Negro puro", Color(0xFFFF1F3D), Color(0xFFD1001F), Color(0xFF000000), Color(0xFF141414)),
-    AppTheme("Zafiro", Color(0xFF4C8DFF), Color(0xFF1B4FD1), Color(0xFF080A10), Color(0xFF141925)),
-    AppTheme("Amatista", Color(0xFFB57BFF), Color(0xFF6A2BD9), Color(0xFF0B0910), Color(0xFF181424)),
-    AppTheme("Esmeralda", Color(0xFF24E0A0), Color(0xFF008F68), Color(0xFF07100D), Color(0xFF111C18)),
-    AppTheme("Oro", Color(0xFFFFB938), Color(0xFFC77700), Color(0xFF0E0B06), Color(0xFF1C1710)),
-    AppTheme("Rosa", Color(0xFFFF5CA8), Color(0xFFC2186B), Color(0xFF10090D), Color(0xFF1F141B))
+    AppTheme("Neon red", "Rojo neón", Color(0xFFFF1744), Color(0xFFFF4D2E), Color(0xFF07040A), Color(0xFF16101A)),
+    AppTheme("Ruby", "Rubí", Color(0xFFFF2D4F), Color(0xFFB0002E), Color(0xFF0C090B), Color(0xFF1B1519)),
+    AppTheme("Neon blue", "Azul neón", Color(0xFF00B8FF), Color(0xFF3D5AFE), Color(0xFF04070D), Color(0xFF0E1520)),
+    AppTheme("Neon violet", "Violeta neón", Color(0xFFD05CFF), Color(0xFF6A3DFF), Color(0xFF08050D), Color(0xFF161022)),
+    AppTheme("Neon green", "Verde neón", Color(0xFF00F5A0), Color(0xFF00B8D4), Color(0xFF03090A), Color(0xFF0C1718)),
+    AppTheme("Neon pink", "Rosa neón", Color(0xFFFF3FA4), Color(0xFFB429F9), Color(0xFF0B050A), Color(0xFF1C1019)),
+    AppTheme("Gold", "Oro", Color(0xFFFFC23C), Color(0xFFFF7A00), Color(0xFF0A0804), Color(0xFF191409))
 )
+
+/** ¿Brillo neón activado? (personalizable en Ajustes) */
+val LocalGlow = staticCompositionLocalOf { true }
 
 val Accent: Brush
     @Composable get() = Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))
+
+/** Contorno de neón: borde en degradado y halo de color. */
+fun Modifier.neon(shape: Shape, width: Dp = 1.5.dp, elevation: Dp = 14.dp): Modifier = composed {
+    val c = MaterialTheme.colorScheme.primary
+    val c2 = MaterialTheme.colorScheme.secondary
+    val glow = LocalGlow.current
+    (if (glow) Modifier.shadow(elevation, shape, clip = false, ambientColor = c, spotColor = c) else Modifier)
+        .border(width, Brush.linearGradient(listOf(c, c2.copy(alpha = 0.35f), c)), shape)
+}
+
+@Composable
+fun neonText(): TextStyle {
+    val c = MaterialTheme.colorScheme.primary
+    return if (LocalGlow.current) TextStyle(shadow = Shadow(color = c, blurRadius = 28f)) else TextStyle()
+}
 
 @Composable
 fun GalleryTheme(index: Int, content: @Composable () -> Unit) {
@@ -44,7 +73,7 @@ fun GalleryTheme(index: Int, content: @Composable () -> Unit) {
         surface = t.bg,
         onSurface = Color(0xFFF7F2F4),
         surfaceVariant = t.surface,
-        onSurfaceVariant = Color(0xFFA99FA4),
+        onSurfaceVariant = Color(0xFFA9A0AC),
         surfaceContainer = t.surface,
         surfaceContainerHigh = lerp(t.surface, Color.White, 0.04f),
         surfaceContainerHighest = lerp(t.surface, Color.White, 0.08f),
