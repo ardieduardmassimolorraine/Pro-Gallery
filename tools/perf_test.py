@@ -21,7 +21,7 @@ def find(*labels):
     for t, d, x, y in nodes():
         if t in labels or d in labels: return x, y
 adb("root"); time.sleep(4); adb("wait-for-device")
-adb("install", "-r", "app/build/outputs/apk/release/app-release.apk")
+adb("install", "-r", os.environ.get("APK", "app/build/outputs/apk/release/app-release.apk"))
 adb("push", "bulk/out/.", "/sdcard/Pictures/")
 # al reiniciar, Android escanea todo el almacenamiento (así quedan indexados los miles de archivos)
 adb("reboot"); time.sleep(20); adb("wait-for-device")
@@ -51,10 +51,15 @@ def tap(p):
         return lambda: None
     return lambda: sh(f"input tap {p[0]} {p[1]}")
 measure("abrir app", lambda: sh(f"am start -n {PKG}/.MainActivity"), 20)
+def volver_al_inicio():
+    for _ in range(3):
+        if find("Buscar", "Search"): return
+        sh("input keyevent 4"); time.sleep(3)
+        if PKG not in sh("dumpsys window | grep mCurrentFocus"): sh(f"am start -n {PKG}/.MainActivity"); time.sleep(5)
 for round_ in (1, 2):
     p = find("Buscar", "Search"); measure(f"abrir buscador ({round_})", tap(p), 15)
-    sh("input keyevent 4"); time.sleep(2); sh("input keyevent 4"); time.sleep(4)
-    if find("Buscar", "Search") is None: sh("input keyevent 4"); time.sleep(3)
+    measure(f"escribir en el buscador ({round_})", lambda: [sh("input tap 540 200"), time.sleep(2), sh("input text camera")], 10)
+    volver_al_inicio()
 p = find("Álbumes", "Albums"); measure("ir a álbumes", tap(p))
 measure("deslizar álbumes", lambda: [sh("input swipe 540 1700 540 500 200") for _ in range(4)], 4)
 p = find("Galería", "Gallery", "Photos"); measure("volver a galería", tap(p))
