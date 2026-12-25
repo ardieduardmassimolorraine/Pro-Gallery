@@ -12,3 +12,4 @@ done
 for n in 1 2 3; do
   ffmpeg -loglevel error -y -f lavfi -i testsrc=size=720x1280:rate=24 -f lavfi -i sine -t 8 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest media/Videos/video_$n.mp4
 done
+python3 tools/make_photos.py

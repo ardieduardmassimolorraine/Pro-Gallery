@@ -11,8 +11,8 @@ android {
         applicationId = "com.progallery.app"
         minSdk = 28
         targetSdk = 34
-        versionCode = 5
-        versionName = "5"
+        versionCode = 6
+        versionName = "6"
     }
 
     // en GitHub la firma se guarda entre compilaciones para poder actualizar sin desinstalar

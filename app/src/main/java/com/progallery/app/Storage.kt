@@ -76,7 +76,7 @@ fun StorageScreen(vm: GalleryVM) {
             else key(filter) {
                 MediaBrowser(
                     vm, "storage$filter", shown, 0, sel, Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                    bottom = 110.dp, mode = MODE_LIST, headers = false
+                    bottom = if (sel.active) SELECTION_SPACE else 110.dp, mode = MODE_LIST, headers = false
                 )
             }
         }

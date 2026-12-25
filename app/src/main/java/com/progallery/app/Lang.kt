@@ -18,7 +18,9 @@ private val DATA_LABELS = mapOf(
     "Saturación" to "Saturation", "Calidez" to "Warmth", "Tinte" to "Tint", "Luces" to "Highlights",
     "Sombras" to "Shadows", "Desvanecer" to "Fade", "Viñeta" to "Vignette", "Grano" to "Grain",
     "Nitidez" to "Sharpness", "Vívido" to "Vivid", "Cálido" to "Warm", "Frío" to "Cool", "B&N" to "B&W",
-    "Cine" to "Cinema", "Dramático" to "Dramatic", "Desvanecido" to "Faded", "Neón" to "Neon"
+    "Cine" to "Cinema", "Dramático" to "Dramatic", "Desvanecido" to "Faded", "Neón" to "Neon",
+    "Dorado" to "Golden", "Turquesa" to "Teal", "Rosado" to "Rosy", "Mate" to "Matte", "Plata" to "Silver",
+    "Sin marco" to "No frame", "Blanco" to "White", "Negro" to "Black", "Pantalla de cine" to "Cinema bars"
 )
 
 /** Nombres guardados como datos en el editor (en español): se muestran en el idioma elegido. */

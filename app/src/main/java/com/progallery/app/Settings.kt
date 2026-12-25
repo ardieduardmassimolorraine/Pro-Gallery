@@ -79,7 +79,9 @@ fun SettingsScreen(vm: GalleryVM) {
             }
 
             Card(tr("Gallery layout", "Diseño de la galería")) {
-                Choices(listOf(tr("Grid", "Cuadrícula"), tr("Mosaic", "Mosaico"), tr("List", "Lista")), vm.viewMode) { vm.updateViewMode(it) }
+                val modes = listOf(MODE_CINE, MODE_GRID, MODE_MOSAIC, MODE_LIST)
+                Choices(listOf(tr("Cinema", "Cine"), tr("Grid", "Cuadrícula"), tr("Mosaic", "Mosaico"), tr("List", "Lista")), modes.indexOf(vm.viewMode)) { vm.updateViewMode(modes[it]) }
+                Toggle(Icons.Default.Wallpaper, tr("Big photo on top", "Foto grande arriba"), vm.hero) { vm.updateHero(it) }
                 Sub(tr("Photos per row", "Fotos por fila"))
                 Choices((2..6).map { "$it" }, vm.columns - 2) { vm.updateColumns(it + 2) }
                 Sub(tr("Videos per row", "Videos por fila"))

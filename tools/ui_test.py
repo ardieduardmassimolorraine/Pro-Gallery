@@ -71,7 +71,8 @@ def hold(label="foto_"):
 
 def t_inicio():
     start(); shot("01_inicio")
-    note(f"titulo: {texts('Pro Gallery')} carpetas arriba: {texts('folder ')}")
+    note(f"titulo: {texts('PRO GALLERY')} carpetas arriba: {texts('folder ')}")
+    note(f"botones de la portada: {[find(b) is not None for b in ('Search', 'Organize', 'View', 'Settings')]}")
     for i in range(4): swipe(540, 1700, 540, 500, 180, 0.6)
     for i in range(5): swipe(540, 600, 540, 1800, 180, 0.6)
     time.sleep(2)
@@ -164,6 +165,9 @@ def t_vistas():
     click("foto_", 4, True); click("Edit", 5); alive("editor"); shot("36_editor"); back(); back(); alive("tras editor")
     swipe(900, 1200, 150, 1200, 200, 3); shot("37_deslizar_seccion")
     note(f"deslizar cambia de seccion: {texts(' videos')}")
+    fresh(); click("View"); click("Cinema"); back(); shot("37b_cine")
+    for i in range(2): swipe(540, 1700, 540, 600, 400, 1)
+    shot("37c_cine_abajo")
 
 def t_papelera():
     fresh(); n0 = total()
@@ -176,12 +180,60 @@ def t_papelera():
 def t_p30():
     # mismo ancho en puntos que un P30 lite (360dp): el título y las tarjetas deben caber
     sh("wm density 480"); fresh(); shot("41_p30_inicio")
-    note(f"titulo entero a 360dp: {find('Pro Gallery') is not None}")
+    note(f"titulo entero a 360dp: {find('PRO GALLERY') is not None}; botones {[find(b) is not None for b in ('Search', 'Organize', 'View', 'Settings')]}")
     click("folder ", 3, True); shot("42_p30_carpeta"); back()
     seccion("Albums"); shot("43_p30_albumes")
     seccion("Favorites"); shot("44_p30_favoritos")
     sh("wm density reset")
     sh(f"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{PKG}"); time.sleep(5); shot("45_icono")
+
+def fotos_en_pantalla(): return [(d, x, y) for t, d, x, y in nodes() if d.startswith("foto_")]
+def en(carpeta): return len([x for x in sh(f"ls /sdcard/Pictures/{carpeta}").split() if x.endswith(".jpg")])
+
+def t_portada():
+    fresh(); shot("50_portada")
+    tap(540, 500, 3); shot("51_portada_abierta")
+    note(f"tocar la foto grande la abre: {find('Search') is None}")
+    back(); alive("tras portada")
+    swipe(540, 1700, 540, 700, 500, 2); shot("52_bajando")
+    fresh(); p = find("folder ", True)
+    if p: swipe(p[0], p[1], p[0], p[1], 900)
+    shot("53_menu_carpeta")
+    note(f"mantener carpeta abre opciones: {find('Pin to the top') is not None or find('Unpin') is not None}")
+    click("Pin to the top"); shot("54_carpeta_fijada")
+
+def t_seleccion():
+    fresh(); f = fotos_en_pantalla()[1:]
+    note(f"fotos visibles: {[d for d, x, y in f]}")
+    a, b = f[0], f[min(4, len(f) - 1)]
+    # mantener y arrastrar el dedo por varias fotos
+    sh(f"input draganddrop {a[1]} {a[2]} {b[1]} {b[2]} 2500"); time.sleep(3); shot("55_arrastrando")
+    note(f"seleccion arrastrando de {a[0]} a {b[0]}: {texts('selected')}")
+    # ya eligiendo, deslizar de lado sobre elegidas las desmarca
+    swipe(a[1], a[2], a[1] + 420, a[2], 500, 2); shot("56_desmarcar")
+    note(f"tras deslizar de lado: {texts('selected')}")
+    click("Cancel")
+    fresh(); f = fotos_en_pantalla()[1:]
+    n0, v0 = total(), en("Vacaciones")
+    origen = [d for d, x, y in f if int(d.split("_")[1].split(".")[0]) % 8 in (1, 2, 3, 4)][:2]
+    pts = [(x, y) for d, x, y in f if d in origen]
+    if pts:
+        swipe(pts[0][0], pts[0][1], pts[0][0], pts[0][1], 900)
+        for p in pts[1:]: tap(*p, 1)
+    shot("57_panel"); note(f"elegidas {origen}: {texts('selected')} carpetas en el panel: {texts('move to ')}")
+    click("move to Vacaciones"); shot("58_confirmar"); click("Move", 5)
+    note(f"mover desde el panel: Vacaciones {v0}->{en('Vacaciones')}, fotos {n0}->{total()}")
+
+def t_editor():
+    fresh(); n0 = total()
+    click("foto_", 4, True); click("Edit", 5); shot("60_editor")
+    click("Auto enhance", 4); shot("61_auto")
+    click("Draw"); click("Pixelate", 1.5); swipe(350, 800, 750, 800, 700, 3); shot("62_pixelar")
+    click("Text"); click("❤️", 3); shot("63_sticker")
+    click("Frame"); click("Polaroid", 4); shot("64_marco")
+    click("Filters"); click("Golden", 3); shot("65_filtro")
+    click("Save", 9); shot("66_guardado")
+    note(f"guardar copia editada: fotos {n0}->{total()} {sh('find /sdcard/Pictures -name *_edit*').split()}")
 
 def t_ancho():
     # un video ancho (16:9), como los grabados en horizontal: debe llenar la pantalla al girar
@@ -194,7 +246,7 @@ def t_ancho():
     click("Rotate", 2); time.sleep(5); shot("40_ancho_horizontal")
     back(3); alive("tras video ancho")
 
-for test in [t_inicio, t_foto, t_video, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_ancho, t_p30]:
+for test in [t_inicio, t_portada, t_foto, t_video, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_ancho, t_p30]:
     note(f"=== {test.__name__}")
     try: test()
     except Exception as e: note(f"ERROR en la prueba {test.__name__}: {e!r}")

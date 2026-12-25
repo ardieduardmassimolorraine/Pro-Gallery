@@ -154,7 +154,7 @@ fun SearchScreen(vm: GalleryVM) {
                 else -> {
                     if (sel.active) SelectionHeader(sel, results)
                     else Label("  ${results.size} " + tr("results", "resultados"))
-                    MediaBrowser(vm, "search:${found?.first}", results, 0, sel, Modifier.fillMaxSize().padding(horizontal = 4.dp), bottom = 100.dp)
+                    MediaBrowser(vm, "search:${found?.first}", results, 0, sel, Modifier.fillMaxSize().padding(horizontal = 4.dp), bottom = if (sel.active) SELECTION_SPACE else 100.dp)
                 }
             }
         }

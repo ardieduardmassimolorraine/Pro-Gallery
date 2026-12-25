@@ -29,6 +29,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -53,6 +56,9 @@ private val TABS = listOf(
 
 fun tabName(i: Int): String = TABS[i.coerceIn(0, TABS.lastIndex)].title
 const val TAB_COUNT = 5
+
+/** espacio libre bajo la última fila para que el panel de selección no la tape */
+val SELECTION_SPACE = 230.dp
 
 fun countLabel(n: Int): String = "$n " + if (n == 1) tr("item", "elemento") else tr("items", "elementos")
 
@@ -81,13 +87,18 @@ fun HomeScreen(vm: GalleryVM) {
     val shown = vm.tabItems(tab)
     val folders = if (tab == 0 && vm.topFolders) remember(vm.albums, vm.opens) { vm.frequentAlbums() } else emptyList()
     val locked = tab == 4 && vm.pinSet && !vm.vaultUnlocked
+    // portada: la foto más reciente a lo grande (solo en Galería, ordenada por fecha)
+    val hero = tab == 0 && vm.hero && vm.sortBy == 0 && vm.viewMode != MODE_LIST && shown.isNotEmpty()
+    val topInset = WindowInsets.statusBars.getTop(LocalDensity.current)
+    var folderMenu by remember { mutableStateOf<Album?>(null) }
 
     BackHandler(enabled = tab != 0 && !sel.active) { vm.tab = 0 }
     BackHandler(enabled = sel.active) { sel.clear() }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            if (sel.active) SelectionHeader(sel, shown)
+        Column(Modifier.fillMaxSize().then(if (hero) Modifier else Modifier.statusBarsPadding())) {
+            if (hero) { }
+            else if (sel.active) SelectionHeader(sel, shown)
             else {
                 val videos = remember(shown) { shown.count { it.isVideo } }
                 val info = when (tab) {
@@ -123,15 +134,35 @@ fun HomeScreen(vm: GalleryVM) {
                     else -> key(tab) {
                         MediaBrowser(
                             vm, "home$tab", shown, if (tab == 4) 1 else 0, sel,
-                            Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                            Modifier.fillMaxSize().padding(horizontal = if (hero) 0.dp else 4.dp),
                             folders = folders,
-                            bottom = 110.dp,
+                            bottom = if (sel.active) SELECTION_SPACE else 110.dp,
                             mode = if (tab == 1) MODE_BIG else vm.viewMode,
-                            onSwipe = { vm.swipeTab(it) }
+                            onSwipe = { vm.swipeTab(it) },
+                            hero = hero, topInset = if (hero) topInset else 0,
+                            onHero = {
+                                when (it) {
+                                    HERO_SEARCH -> vm.push(Screen.Search())
+                                    HERO_ORGANIZE -> vm.push(Screen.Organize(shown))
+                                    HERO_VIEW -> options = true
+                                    else -> vm.push(Screen.Settings)
+                                }
+                            },
+                            onFolderMenu = { folderMenu = it }
                         )
                     }
                 }
                 if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+            }
+        }
+        if (hero) {
+            // sombra bajo la hora y la batería, y la barra de selección encima de la portada
+            Box(
+                Modifier.fillMaxWidth().height(with(LocalDensity.current) { topInset.toDp() } + 10.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xB0000000), Color.Transparent)))
+            )
+            if (sel.active) Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+                SelectionHeader(sel, shown)
             }
         }
         Box(
@@ -143,6 +174,7 @@ fun HomeScreen(vm: GalleryVM) {
         }
     }
     if (options) ViewSheet(vm, tab) { options = false }
+    folderMenu?.let { a -> AlbumMenu(vm, a, open = true) { folderMenu = null } }
 }
 
 @Composable
@@ -153,7 +185,7 @@ fun Header(title: String, subtitle: String, back: (() -> Unit)? = null, brand: B
         }
         Column(Modifier.weight(1f)) {
             Text(
-                title, fontSize = if (brand) 26.sp else 28.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                title, fontSize = if (brand) 27.sp else 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, letterSpacing = (-0.5).sp
             )
             Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -165,23 +197,18 @@ fun Header(title: String, subtitle: String, back: (() -> Unit)? = null, brand: B
 @Composable
 private fun NavPill(tab: Int, onTab: (Int) -> Unit) {
     Row(
-        Modifier.soft(CircleShape, 18.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(6.dp).animateContentSize(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        Modifier.soft(CircleShape, 18.dp).clip(CircleShape).background(Color(0xF0222226)).padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         TABS.forEachIndexed { i, t ->
             val on = tab == i
-            Row(
-                Modifier.height(46.dp).clip(CircleShape)
-                    .then(if (on) Modifier.background(Accent) else Modifier)
-                    .clickable { onTab(i) }
-                    .padding(horizontal = if (on) 16.dp else 13.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(t.icon, t.title, Modifier.size(23.dp), tint = if (on) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (on) Text(t.title, Modifier.padding(start = 7.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
+            Box(
+                Modifier.size(48.dp).clip(CircleShape)
+                    .background(if (on) Color.White else Color.Transparent)
+                    .clickable { onTab(i) },
+                contentAlignment = Alignment.Center
+            ) { Icon(t.icon, t.title, Modifier.size(23.dp), tint = if (on) Color.Black else Color(0xFFC9C9CF)) }
         }
     }
 }
@@ -205,13 +232,22 @@ fun ViewSheet(vm: GalleryVM, tab: Int, onDismiss: () -> Unit) {
                 }
                 else -> {
                     Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Option(tr("Cinema", "Cine"), tr("Big and small", "Grandes y chicas"), Icons.Default.ViewQuilt, vm.viewMode == MODE_CINE, Modifier.weight(1f)) { vm.updateViewMode(MODE_CINE) }
                         Option(tr("Grid", "Cuadrícula"), tr("Equal squares", "Cuadros iguales"), Icons.Default.GridView, vm.viewMode == MODE_GRID, Modifier.weight(1f)) { vm.updateViewMode(MODE_GRID) }
+                    }
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Option(tr("Mosaic", "Mosaico"), tr("Keeps photo shape", "Respeta la forma"), Icons.Default.Dashboard, vm.viewMode == MODE_MOSAIC, Modifier.weight(1f)) { vm.updateViewMode(MODE_MOSAIC) }
                         Option(tr("List", "Lista"), tr("Name and size", "Nombre y peso"), Icons.Default.ViewList, vm.viewMode == MODE_LIST, Modifier.weight(1f)) { vm.updateViewMode(MODE_LIST) }
                     }
                     if (vm.viewMode != MODE_LIST) {
                         SheetLabel(tr("Columns", "Columnas"))
                         NumberChips(2..6, vm.columns) { vm.updateColumns(it) }
+                    }
+                    if (tab == 0 && vm.viewMode != MODE_LIST) {
+                        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(tr("Big photo on top", "Foto grande arriba"), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            Switch(vm.hero, { vm.updateHero(it) })
+                        }
                     }
                 }
             }
@@ -281,30 +317,44 @@ fun SelectionActions(vm: GalleryVM, sel: Sel, shown: List<Media>, store: Int) {
     val chosen = shown.filter { it.path in sel.paths }
     val st = if (store == 2) Trash else Vault
     var dialog by remember { mutableStateOf("") }
-    Row(
-        Modifier.fillMaxWidth().soft(RoundedCornerShape(26.dp), 18.dp).clip(RoundedCornerShape(26.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant).padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly
+    var target by remember { mutableStateOf<Album?>(null) }
+    Column(
+        Modifier.fillMaxWidth().soft(RoundedCornerShape(28.dp), 18.dp).clip(RoundedCornerShape(28.dp))
+            .background(Color(0xF71C1C20)).padding(vertical = 10.dp)
     ) {
-        if (store == 0) {
-            Action(Icons.Default.Share, tr("Share", "Enviar")) { shareMedia(ctx, chosen) }
-            Action(Icons.Default.Favorite, tr("Favorite", "Favorito")) { vm.toggleFavorite(chosen.map { it.path }); sel.clear() }
-            Action(Icons.Default.DriveFileMove, tr("Move", "Mover")) { dialog = "move" }
-            Action(Icons.Default.ContentCopy, tr("Copy", "Copiar")) { dialog = "copy" }
-            Action(Icons.Default.VisibilityOff, tr("Hide", "Ocultar")) { vm.hide(chosen) { sel.clear() } }
-            Action(Icons.Default.Delete, tr("Delete", "Eliminar")) { vm.delete(chosen) { sel.clear() } }
-        } else {
-            Action(Icons.Default.Restore, tr("Restore", "Restaurar")) { vm.restore(chosen, st) { sel.clear() } }
-            Action(Icons.Default.DeleteForever, tr("Delete forever", "Borrar ya")) { dialog = "delete" }
+        // panel de carpetas: un toque y lo elegido se mueve ahí
+        if (store == 0) MoveStrip(vm, chosen, onNew = { dialog = "new" }) { target = it }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            if (store == 0) {
+                Action(Icons.Default.Share, tr("Share", "Enviar")) { shareMedia(ctx, chosen) }
+                Action(Icons.Default.Favorite, tr("Favorite", "Favorito")) { vm.toggleFavorite(chosen.map { it.path }); sel.clear() }
+                Action(Icons.Default.ContentCopy, tr("Copy", "Copiar")) { dialog = "copy" }
+                Action(Icons.Default.VisibilityOff, tr("Hide", "Ocultar")) { vm.hide(chosen) { sel.clear() } }
+                Action(Icons.Default.Delete, tr("Delete", "Eliminar")) { vm.delete(chosen) { sel.clear() } }
+            } else {
+                Action(Icons.Default.Restore, tr("Restore", "Restaurar")) { vm.restore(chosen, st) { sel.clear() } }
+                Action(Icons.Default.DeleteForever, tr("Delete forever", "Borrar ya")) { dialog = "delete" }
+            }
         }
     }
+    target?.let { a ->
+        AlertDialog(
+            onDismissRequest = { target = null },
+            title = { Text(tr("Move to “${a.name}”?", "¿Mover a «${a.name}»?")) },
+            text = { Text(countLabel(chosen.size)) },
+            confirmButton = { TextButton(onClick = { target = null; vm.move(chosen, a.dir) { sel.clear() } }) { Text(tr("Move", "Mover")) } },
+            dismissButton = { TextButton(onClick = { target = null }) { Text(tr("Cancel", "Cancelar")) } }
+        )
+    }
     when (dialog) {
+        "new" -> TextInputDialog(tr("New folder", "Nueva carpeta"), "", tr("Move here", "Mover aquí"), { dialog = "" }) { name ->
+            dialog = ""; vm.move(chosen, vm.folderPath(name)) { sel.clear() }
+        }
         "delete" -> ConfirmDialog(
             tr("Delete ${chosen.size} file(s) forever?", "¿Eliminar ${chosen.size} archivo(s) para siempre?"),
             tr("This cannot be undone.", "Esta acción no se puede deshacer."),
             tr("Delete", "Eliminar"), { dialog = "" }
         ) { vm.deleteForever(chosen, st) { sel.clear() } }
-        "move" -> AlbumPickerDialog(vm, tr("Move to…", "Mover a…"), { dialog = "" }) { dir -> dialog = ""; vm.move(chosen, dir) { sel.clear() } }
         "copy" -> AlbumPickerDialog(vm, tr("Copy to…", "Copiar a…"), { dialog = "" }) { dir -> dialog = ""; vm.copy(chosen, dir) { sel.clear() } }
     }
 }
@@ -318,6 +368,33 @@ fun ConfirmDialog(title: String, text: String, ok: String, onDismiss: () -> Unit
         confirmButton = { TextButton(onClick = { onDismiss(); onOk() }) { Text(ok, color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel", "Cancelar")) } }
     )
+}
+
+/** Carpetas a un toque mientras hay fotos elegidas: fijadas primero, luego las que más usas. */
+@Composable
+private fun MoveStrip(vm: GalleryVM, chosen: List<Media>, onNew: () -> Unit, onPick: (Album) -> Unit) {
+    val only = chosen.map { it.dir }.distinct().singleOrNull()
+    val folders = remember(vm.albums, vm.pinned, vm.opens) { vm.foldersByUse() }.filter { it.dir != only }
+    Text(tr("Move to", "Mover a"), Modifier.padding(start = 18.dp, top = 2.dp, bottom = 8.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+        item {
+            Column(Modifier.width(66.dp).clickable { onNew() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(56.dp).clip(CircleShape).background(Color(0xFF35353B)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Add, null, tint = Color.White)
+                }
+                Text(tr("New", "Nueva"), fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 5.dp))
+            }
+        }
+        items(folders, key = { it.dir }) { a ->
+            Column(
+                Modifier.width(66.dp).clickable { onPick(a) }.semantics { contentDescription = "move to " + a.name },
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Photo(a.cover, Modifier.size(56.dp).clip(CircleShape))
+                Text(a.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+            }
+        }
+    }
 }
 
 @Composable
@@ -462,7 +539,7 @@ private fun ListScreen(
             if (sel.active) SelectionHeader(sel, shown)
             else Header(title, countLabel(shown.size), back = { vm.pop() }, actions = extra)
             if (shown.isEmpty()) EmptyState(empty, Icons.Default.PhotoLibrary)
-            else MediaBrowser(vm, id, shown, store, sel, Modifier.fillMaxSize().padding(horizontal = 4.dp), bottom = 110.dp, mode = mode)
+            else MediaBrowser(vm, id, shown, store, sel, Modifier.fillMaxSize().padding(horizontal = 4.dp), bottom = if (sel.active) SELECTION_SPACE else 110.dp, mode = mode)
         }
         if (sel.active) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) {
             SelectionActions(vm, sel, shown, store)

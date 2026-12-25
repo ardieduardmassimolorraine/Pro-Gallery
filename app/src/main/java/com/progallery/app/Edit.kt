@@ -21,6 +21,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 data class CropRect(val l: Float = 0f, val t: Float = 0f, val r: Float = 1f, val b: Float = 1f)
@@ -35,8 +36,19 @@ data class TextItem(
     val bold: Boolean
 )
 
+const val INK_PEN = 0
+const val INK_MARKER = 1
+/** pinta con la propia foto pixelada: para tapar caras, placas o datos */
+const val INK_PIXEL = 2
+
+/** grosor real de cada pincel respecto al elegido */
+fun inkScale(mode: Int): Float = when (mode) { INK_MARKER -> 2.8f; INK_PIXEL -> 4f; else -> 1f }
+
 /** pts = x0,y0,x1,y1,… normalizados (0..1) sobre la imagen final; width = fracción del ancho */
-data class InkStroke(val color: Int, val width: Float, val pts: List<Float>)
+data class InkStroke(val color: Int, val width: Float, val pts: List<Float>, val mode: Int = INK_PEN)
+
+/** 0 sin marco, 1 blanco, 2 negro, 3 polaroid, 4 franjas de cine */
+val FRAMES = listOf("Sin marco", "Blanco", "Negro", "Polaroid", "Pantalla de cine")
 
 data class EditState(
     val rot: Int = 0,
@@ -59,7 +71,8 @@ data class EditState(
     val grain: Float = 0f,
     val sharpen: Float = 0f,
     val texts: List<TextItem> = emptyList(),
-    val strokes: List<InkStroke> = emptyList()
+    val strokes: List<InkStroke> = emptyList(),
+    val frame: Int = 0
 )
 
 class FilterPreset(val name: String, val m: FloatArray)
@@ -109,7 +122,12 @@ object Filters {
         FilterPreset("Dramático", chain(sat(0.8f), contrast(1.35f, -10f))),
         FilterPreset("Desvanecido", chain(sat(0.85f), contrast(0.8f, 22f))),
         FilterPreset("Pastel", chain(sat(0.8f), contrast(0.9f, 24f))),
-        FilterPreset("Neón", chain(sat(1.9f), contrast(1.2f)))
+        FilterPreset("Neón", chain(sat(1.9f), contrast(1.2f))),
+        FilterPreset("Dorado", chain(lin(1.14f, 1.04f, 0.82f, 8f, 2f, -10f), sat(1.12f), contrast(1.05f))),
+        FilterPreset("Turquesa", chain(lin(1.06f, 1f, 1.04f, -4f, 4f, 10f), sat(1.2f), contrast(1.12f, -4f))),
+        FilterPreset("Rosado", chain(lin(1.08f, 0.96f, 1.02f, 14f, 0f, 8f), sat(1.05f))),
+        FilterPreset("Mate", chain(sat(0.92f), contrast(0.86f, 14f))),
+        FilterPreset("Plata", chain(sat(0f), contrast(0.95f, 14f)))
     )
 }
 
@@ -129,6 +147,60 @@ object Pipeline {
         val s = min(src.width, src.height)
         val sq = Bitmap.createBitmap(src, (src.width - s) / 2, (src.height - s) / 2, s, s)
         return Bitmap.createScaledBitmap(sq, size, size, true)
+    }
+
+    /** "Auto": estira los tonos según la foto, aclara si está oscura y aviva un poco los colores. */
+    fun auto(src: Bitmap, st: EditState): EditState {
+        val small = Bitmap.createScaledBitmap(src, 96, 96, true)
+        val px = IntArray(96 * 96)
+        small.getPixels(px, 0, 96, 0, 0, 96, 96)
+        val hist = IntArray(256)
+        var sum = 0L
+        for (p in px) {
+            val l = (((p shr 16) and 255) * 54 + ((p shr 8) and 255) * 183 + (p and 255) * 19) shr 8
+            hist[l]++
+            sum += l
+        }
+        fun percentile(q: Float): Int {
+            var seen = 0
+            val goal = (px.size * q).toInt()
+            for (v in 0..255) { seen += hist[v]; if (seen >= goal) return v }
+            return 255
+        }
+        val lo = percentile(0.01f)
+        val hi = percentile(0.99f)
+        val mean = sum.toFloat() / px.size
+        val k = (255f / max(1, hi - lo)).coerceIn(1f, 1.3f)
+        val move = (128f - (lo + hi) / 2f).coerceIn(-30f, 30f) * 0.6f
+        return st.copy(
+            exposure = 0f,
+            brightness = (move / 1.5f).roundToInt().toFloat(),
+            contrast = ((k - 1f) * 100f + 4f).roundToInt().toFloat(),
+            shadows = if (mean < 95f) 28f else 8f,
+            highlights = if (mean > 170f) -18f else 0f,
+            saturation = 12f,
+            sharpen = max(st.sharpen, 18f)
+        )
+    }
+
+    private fun framed(b: Bitmap, frame: Int): Bitmap {
+        val edge = (b.width * 0.045f).toInt().coerceAtLeast(2)
+        val side = if (frame == 4) 0 else edge
+        val top = if (frame == 4) (b.height * 0.11f).toInt() else edge
+        val bottom = when (frame) { 3 -> (b.width * 0.2f).toInt(); 4 -> top; else -> edge }
+        val out = Bitmap.createBitmap(b.width + side * 2, b.height + top + bottom, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(if (frame == 1 || frame == 3) -0x1 else -0x1000000)
+        c.drawBitmap(b, side.toFloat(), top.toFloat(), null)
+        return out
+    }
+
+    /** la foto convertida en cuadros grandes (mismo tamaño en la vista previa y al guardar) */
+    private fun pixelated(b: Bitmap): Bitmap {
+        val cols = 40
+        val rows = max(1, cols * b.height / b.width)
+        val small = Bitmap.createScaledBitmap(b, cols, rows, true)
+        return Bitmap.createScaledBitmap(small, b.width, b.height, false)
     }
 
     private fun colorMatrix(st: EditState): ColorMatrix? {
@@ -286,16 +358,24 @@ object Pipeline {
 
         // 5) dibujo y texto (coordenadas normalizadas sobre la imagen final)
         if (!forCrop) {
+            var pixels: Bitmap? = null
             for (s in st.strokes) {
                 if (s.pts.size < 2) continue
                 val p = Paint(Paint.ANTI_ALIAS_FLAG)
                 p.color = s.color
-                p.strokeWidth = s.width * w
+                if (s.mode == INK_MARKER) p.color = (s.color and 0x00FFFFFF) or 0x66000000
+                if (s.mode == INK_PIXEL) {
+                    val source = pixels ?: pixelated(out).also { pixels = it }
+                    p.color = -0x1000000
+                    p.shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                }
+                val thick = s.width * inkScale(s.mode) * w
+                p.strokeWidth = thick
                 p.strokeCap = Paint.Cap.ROUND
                 p.strokeJoin = Paint.Join.ROUND
                 if (s.pts.size == 2) {
                     p.style = Paint.Style.FILL
-                    canvas.drawCircle(s.pts[0] * w, s.pts[1] * h, s.width * w / 2f, p)
+                    canvas.drawCircle(s.pts[0] * w, s.pts[1] * h, thick / 2f, p)
                 } else {
                     p.style = Paint.Style.STROKE
                     val path = Path()
@@ -321,6 +401,7 @@ object Pipeline {
                 lines.forEachIndexed { i, line -> canvas.drawText(line, t.x * w, top + i * lh, p) }
             }
         }
+        if (!forCrop && st.frame != 0) return framed(out, st.frame)
         return out
     }
 

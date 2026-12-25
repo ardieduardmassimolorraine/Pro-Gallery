@@ -90,6 +90,8 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
         private set
     var topFolders by mutableStateOf(prefs.topFolders)
         private set
+    var hero by mutableStateOf(prefs.hero)
+        private set
     var pinSet by mutableStateOf(prefs.pinHash != null)
         private set
     var tab by mutableIntStateOf(prefs.startTab)
@@ -125,12 +127,14 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
     }
 
     /** Carpetas de acceso rápido: fijadas primero, luego las que más abres. */
-    fun frequentAlbums(): List<Album> =
+    fun frequentAlbums(): List<Album> = foldersByUse().take(10)
+
+    fun foldersByUse(): List<Album> =
         albums.sortedWith(
             compareByDescending<Album> { it.dir in pinned }
                 .thenByDescending { opens[it.dir] ?: 0 }
                 .thenByDescending { it.items.size }
-        ).take(10)
+        )
 
     // ---- ajustes ----
     fun updateTheme(i: Int) { themeIndex = i; prefs.theme = i }
@@ -146,6 +150,7 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
     fun updateAnimations(v: Boolean) { animations = v; prefs.animations = v }
     fun updateStartTab(v: Int) { startTab = v; prefs.startTab = v }
     fun updateTopFolders(v: Boolean) { topFolders = v; prefs.topFolders = v }
+    fun updateHero(v: Boolean) { hero = v; prefs.hero = v }
 
     fun togglePin(dir: String) {
         pinned = if (dir in pinned) pinned - dir else pinned + dir

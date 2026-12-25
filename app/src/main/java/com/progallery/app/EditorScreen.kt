@@ -57,6 +57,8 @@ private val PALETTE: List<Int> = listOf(
     0xFF00E676, 0xFF00E5FF, 0xFF2979FF, 0xFFAA00FF, 0xFFFF4081
 ).map { it.toInt() }
 
+private val STICKERS = listOf("❤️", "😂", "😍", "😎", "🥳", "🔥", "⭐", "✨", "👑", "🎉", "🎂", "💯", "🙏", "🌹", "☀️", "🐶")
+
 private val ASPECTS = listOf(
     "Libre" to 0f, "Original" to -1f, "1:1" to 1f, "4:3" to 4f / 3f, "3:4" to 3f / 4f,
     "16:9" to 16f / 9f, "9:16" to 9f / 16f, "3:2" to 1.5f, "2:3" to 2f / 3f
@@ -129,6 +131,7 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
     var discard by remember { mutableStateOf(false) }
     var brushColor by remember { mutableIntStateOf(PALETTE[2]) }
     var brushSize by remember { mutableFloatStateOf(0.012f) }
+    var brushMode by remember { mutableIntStateOf(INK_PEN) }
     var box by remember { mutableStateOf(IntSize.Zero) }
 
     fun commit() {
@@ -161,7 +164,12 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
     }
 
     // en modo recorte se ve la imagen completa (sin recorte ni texto/dibujo)
-    val renderKey = if (tool == 2) st.copy(crop = CropRect(), cropRatio = 0, texts = emptyList(), strokes = emptyList()) else st
+    // y al escribir o dibujar se ve sin marco, para que el dedo coincida con la foto
+    val renderKey = when (tool) {
+        2 -> st.copy(crop = CropRect(), cropRatio = 0, texts = emptyList(), strokes = emptyList(), frame = 0)
+        3, 4 -> st.copy(frame = 0)
+        else -> st
+    }
     LaunchedEffect(src, renderKey, tool == 2) {
         val s = src ?: return@LaunchedEffect
         preview = withContext(Dispatchers.Default) { Pipeline.render(s, renderKey, forCrop = tool == 2) }
@@ -184,6 +192,9 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                     }
                     IconButton(enabled = redo.isNotEmpty(), onClick = { doRedo() }) {
                         Icon(Icons.Default.Redo, tr("Redo", "Rehacer"), modifier = Modifier.alpha(if (redo.isNotEmpty()) 1f else 0.35f))
+                    }
+                    IconButton(enabled = src != null, onClick = { src?.let { apply(Pipeline.auto(it, st)); vm.toast = tr("Enhanced", "Foto mejorada") } }) {
+                        Icon(Icons.Default.AutoFixHigh, tr("Auto enhance", "Mejorar sola"))
                     }
                     Box(
                         Modifier.size(48.dp).pointerInput(Unit) {
@@ -240,7 +251,7 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                             onEnd = { commit() }
                         )
                         4 -> DrawLayer(
-                            fit = fit, color = brushColor, widthNorm = brushSize,
+                            fit = fit, color = brushColor, widthNorm = brushSize, mode = brushMode,
                             onStroke = { apply(st.copy(strokes = st.strokes + it)) }
                         )
                     }
@@ -272,11 +283,18 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                             st = st, selId = selText,
                             onSelect = { selText = it },
                             onAdd = { textDialog = "new" },
+                            onSticker = { e ->
+                                val id = System.nanoTime()
+                                apply(st.copy(texts = st.texts + TextItem(id, e, 0.5f, 0.5f, 0.18f, PALETTE[0], false)))
+                                selText = id
+                            },
                             onEdit = { textDialog = "edit" },
                             onApply = { apply(it) }, onLive = { st = it }, onCommit = { commit() }
                         )
+                        5 -> FramePanel(st) { apply(it) }
                         else -> DrawPanel(
-                            st = st, color = brushColor, onColor = { brushColor = it },
+                            st = st, mode = brushMode, onMode = { brushMode = it },
+                            color = brushColor, onColor = { brushColor = it },
                             size = brushSize, onSize = { brushSize = it },
                             onApply = { apply(it) }
                         )
@@ -288,7 +306,8 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                         tr("Adjust", "Ajustes") to Icons.Default.Tune,
                         tr("Crop", "Recorte") to Icons.Default.Crop,
                         tr("Text", "Texto") to Icons.Default.TextFields,
-                        tr("Draw", "Dibujo") to Icons.Default.Brush
+                        tr("Draw", "Dibujo") to Icons.Default.Brush,
+                        tr("Frame", "Marco") to Icons.Default.FilterFrames
                     )
                     tabs.forEachIndexed { i, (label, icon) ->
                         val on = tool == i
@@ -416,7 +435,7 @@ private fun CropPanel(st: EditState, iw: Float, ih: Float, onApply: (EditState) 
 
 @Composable
 private fun TextPanel(
-    st: EditState, selId: Long?, onSelect: (Long?) -> Unit, onAdd: () -> Unit, onEdit: () -> Unit,
+    st: EditState, selId: Long?, onSelect: (Long?) -> Unit, onAdd: () -> Unit, onSticker: (String) -> Unit, onEdit: () -> Unit,
     onApply: (EditState) -> Unit, onLive: (EditState) -> Unit, onCommit: () -> Unit
 ) {
     val sel = st.texts.firstOrNull { it.id == selId }
@@ -433,10 +452,18 @@ private fun TextPanel(
         }
         if (sel != null) {
             ColorRow(sel.color) { c -> onApply(st.copy(texts = st.texts.map { if (it.id == sel.id) it.copy(color = c) else it })) }
-            LabeledSlider(tr("Size", "Tamaño"), sel.size * 100f, 2f, 20f,
+            LabeledSlider(tr("Size", "Tamaño"), sel.size * 100f, 2f, 45f,
                 onChange = { v -> onLive(st.copy(texts = st.texts.map { if (it.id == sel.id) it.copy(size = v / 100f) else it })) },
                 onFinish = onCommit)
+            TextButton(onClick = { onSelect(null) }, modifier = Modifier.padding(start = 8.dp)) { Text(tr("Done", "Listo")) }
         } else {
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(STICKERS) { e ->
+                    Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0x14FFFFFF)).clickable { onSticker(e) }, contentAlignment = Alignment.Center) {
+                        Text(e, fontSize = 24.sp)
+                    }
+                }
+            }
             Text(
                 if (st.texts.isEmpty()) tr("Add text and drag it over the photo.", "Añade un texto y arrástralo sobre la foto.") else tr("Tap a text on the photo to edit it.", "Toca un texto en la foto para editarlo."),
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -446,9 +473,24 @@ private fun TextPanel(
 }
 
 @Composable
-private fun DrawPanel(st: EditState, color: Int, onColor: (Int) -> Unit, size: Float, onSize: (Float) -> Unit, onApply: (EditState) -> Unit) {
+private fun FramePanel(st: EditState, onApply: (EditState) -> Unit) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(FRAMES.size) { i ->
+            FilterChip(selected = st.frame == i, onClick = { onApply(st.copy(frame = i)) }, label = { Text(label(FRAMES[i])) })
+        }
+    }
+}
+
+@Composable
+private fun DrawPanel(st: EditState, mode: Int, onMode: (Int) -> Unit, color: Int, onColor: (Int) -> Unit, size: Float, onSize: (Float) -> Unit, onApply: (EditState) -> Unit) {
     Column {
-        ColorRow(color, onColor)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(tr("Pen", "Lápiz"), tr("Marker", "Resaltador"), tr("Pixelate", "Pixelar")).forEachIndexed { i, l ->
+                FilterChip(selected = mode == i, onClick = { onMode(i) }, label = { Text(l) })
+            }
+        }
+        if (mode == INK_PIXEL) Text(tr("Swipe over faces or data to hide them.", "Pasa el dedo sobre caras o datos para taparlos."), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else ColorRow(color, onColor)
         LabeledSlider(tr("Thickness", "Grosor"), size * 1000f, 3f, 40f, onChange = { onSize(it / 1000f) }, onFinish = {})
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(enabled = st.strokes.isNotEmpty(), onClick = { onApply(st.copy(strokes = st.strokes.dropLast(1))) }) { Text(tr("Undo stroke", "Deshacer trazo")) }
@@ -629,11 +671,12 @@ private fun TextLayer(
 }
 
 @Composable
-private fun DrawLayer(fit: Rect, color: Int, widthNorm: Float, onStroke: (InkStroke) -> Unit) {
+private fun DrawLayer(fit: Rect, color: Int, widthNorm: Float, mode: Int, onStroke: (InkStroke) -> Unit) {
     val live = remember { mutableStateListOf<Offset>() }
     val colorNow by rememberUpdatedState(color)
     val widthNow by rememberUpdatedState(widthNorm)
     val onStrokeNow by rememberUpdatedState(onStroke)
+    val modeNow by rememberUpdatedState(mode)
 
     fun finish() {
         if (live.isNotEmpty()) {
@@ -642,7 +685,7 @@ private fun DrawLayer(fit: Rect, color: Int, widthNorm: Float, onStroke: (InkStr
                 pts.add(((o.x - fit.left) / fit.width).coerceIn(0f, 1f))
                 pts.add(((o.y - fit.top) / fit.height).coerceIn(0f, 1f))
             }
-            onStrokeNow(InkStroke(colorNow, widthNow, pts))
+            onStrokeNow(InkStroke(colorNow, widthNow, pts, modeNow))
         }
         live.clear()
     }
@@ -659,13 +702,15 @@ private fun DrawLayer(fit: Rect, color: Int, widthNorm: Float, onStroke: (InkStr
             }
         }
     ) {
+        val ink = when (mode) { INK_PIXEL -> Color(0xAAB0B0B0); INK_MARKER -> Color(color).copy(alpha = 0.4f); else -> Color(color) }
+        val thick = widthNorm * inkScale(mode) * fit.width
         if (live.size == 1) {
-            drawCircle(Color(color), widthNorm * fit.width / 2f, live[0])
+            drawCircle(ink, thick / 2f, live[0])
         } else if (live.size > 1) {
             val path = Path()
             path.moveTo(live[0].x, live[0].y)
             for (i in 1 until live.size) path.lineTo(live[i].x, live[i].y)
-            drawPath(path, Color(color), style = Stroke(width = widthNorm * fit.width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, ink, style = Stroke(width = thick, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 }

@@ -43,12 +43,18 @@ class Prefs(ctx: Context) {
     private fun set(k: String) = sp.getStringSet(k, emptySet())?.toSet() ?: emptySet()
     private fun put(k: String, v: Set<String>) = sp.edit().putStringSet(k, v.toSet()).apply()
 
+    init {
+        // versión 6: todos estrenan el diseño "Cine" (después se puede cambiar en Vista)
+        if (int("design", 0) < 6) sp.edit().putInt("design", 6).putInt("viewMode", MODE_CINE).putInt("columns", 3).apply()
+    }
+
+    var hero: Boolean get() = bool("hero", true); set(v) = put("hero", v)
     var theme: Int get() = int("theme", 0); set(v) = put("theme", v)
     var spanish: Boolean get() = bool("spanish", false); set(v) = put("spanish", v)
     var columns: Int get() = int("columns", 3); set(v) = put("columns", v)
     var videoColumns: Int get() = int("videoColumns", 1); set(v) = put("videoColumns", v)
     var albumColumns: Int get() = int("albumColumns", 2); set(v) = put("albumColumns", v)
-    var viewMode: Int get() = int("viewMode", 0); set(v) = put("viewMode", v)
+    var viewMode: Int get() = int("viewMode", MODE_CINE); set(v) = put("viewMode", v)
     var sortBy: Int get() = int("sortBy", 0); set(v) = put("sortBy", v)
     var sortDesc: Boolean get() = bool("sortDesc", true); set(v) = put("sortDesc", v)
     var bgPlay: Boolean get() = bool("bgPlay", true); set(v) = put("bgPlay", v)

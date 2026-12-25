@@ -28,7 +28,7 @@ private class SquareBox(ctx: Context) : FrameLayout(ctx) {
 private class AlbumCell(ctx: Context) : LinearLayout(ctx) {
     val box = SquareBox(ctx)
     val cover = ImageView(ctx)
-    val pin = TextView(ctx)
+    val pin = ImageView(ctx)
     val name = TextView(ctx)
     val count = TextView(ctx)
     private val d = ctx.resources.displayMetrics.density
@@ -38,7 +38,8 @@ private class AlbumCell(ctx: Context) : LinearLayout(ctx) {
         setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (8 * d).toInt())
         cover.scaleType = ImageView.ScaleType.CENTER_CROP
         box.addView(cover, FrameLayout.LayoutParams(-1, -1))
-        pin.apply { text = "📌"; textSize = 13f; gravity = Gravity.CENTER }
+        pin.setImageResource(R.drawable.ic_pin)
+        pin.setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
         box.addView(pin, FrameLayout.LayoutParams((28 * d).toInt(), (28 * d).toInt(), Gravity.TOP or Gravity.END).apply { setMargins(0, (8 * d).toInt(), (8 * d).toInt(), 0) })
         addView(box, LayoutParams(-1, -2))
         name.apply { setTextColor(0xFFF7F2F4.toInt()); typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding((4 * d).toInt(), (6 * d).toInt(), 0, 0) }
@@ -55,7 +56,7 @@ private class AlbumCell(ctx: Context) : LinearLayout(ctx) {
         box.invalidateOutline()
         cover.loadThumb(a.cover)
         pin.visibility = if (pinned) View.VISIBLE else View.GONE
-        pin.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent) }
+        pin.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
         name.text = a.name
         name.textSize = if (columns <= 2) 15f else if (columns == 3) 13f else 11f
         count.text = if (columns <= 3) "${a.items.size} " + tr("items", "elementos") else "${a.items.size}"

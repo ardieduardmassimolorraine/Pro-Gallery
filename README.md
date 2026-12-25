@@ -7,10 +7,12 @@ Cada cambio en `main` compila `ProGallery-vN.apk` y lo publica en **Releases**. 
 
 ## Funciones
 - Galería, Videos, Álbumes, Favoritos y Bóveda; en inglés o español
-- Carpetas más usadas arriba; vistas en cuadrícula, mosaico y lista; pellizco para cambiar columnas
+- Diseño "Cine": la foto más reciente a lo grande, carpetas en círculo y mosaico
+- Carpetas fijadas y más usadas arriba; vistas Cine, cuadrícula, mosaico y lista; pellizco para cambiar columnas
+- Selección arrastrando el dedo y panel de carpetas para mover con un toque
 - Buscador por nombre, carpeta, mes, año o tipo
 - Organizar: tocar o arrastrar cada archivo a una carpeta, deslizar para eliminar (rojo) o conservar (verde)
 - Reproductor de video a pantalla completa con gestos, giro, velocidad, bloqueo y mini pantalla
-- Editor de fotos: filtros, ajustes, recorte, texto y dibujo
+- Editor de fotos: mejora automática, filtros, ajustes, recorte, texto, stickers, lápiz, resaltador, pixelar y marcos
 - Almacenamiento: archivos y carpetas más pesados
 - Papelera de 30 días y bóveda con PIN

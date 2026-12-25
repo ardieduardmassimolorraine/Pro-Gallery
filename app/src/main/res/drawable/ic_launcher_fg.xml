@@ -1,12 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- una P cuya panza es una foto: sol y montañas. Encogida para caber en cualquier forma de icono -->
-    <group android:pivotX="55.5" android:pivotY="54.5" android:scaleX="0.9" android:scaleY="0.9"
-        android:translateX="-1.5" android:translateY="-0.5">
-        <path android:fillColor="#FFFFFF" android:pathData="M37,28H59C71.2,28 80,36.5 80,48C80,59.5 71.2,68 59,68H51V74.5C51,78.1 48.1,81 44.5,81H37.5C33.9,81 31,78.1 31,74.5V34C31,30.7 33.7,28 37,28Z" />
-        <path android:fillColor="#FFB300" android:pathData="M63,42m-4.6,0a4.6,4.6 0,1 1,9.2 0a4.6,4.6 0,1 1,-9.2 0" />
-        <path android:fillColor="#D1002F" android:pathData="M41,60L53,43L60,52.5L63.5,49L72,60Z" />
+    <!-- una P blanca con una ventana redonda al atardecer. Encogida para caber en cualquier forma de icono -->
+    <group android:pivotX="56" android:pivotY="54.5" android:scaleX="0.89" android:scaleY="0.89"
+        android:translateX="-1.8" android:translateY="-0.5">
+        <group android:translateX="3.5" android:translateY="4.5">
+            <path android:fillColor="#1A000000" android:pathData="M36,26H59C73,26 83,35.5 83,48C83,60.5 73,70 59,70H53V75C53,79.4 49.4,83 45,83H37C32.6,83 29,79.4 29,75V33C29,29.1 32.1,26 36,26Z" />
+        </group>
+        <group android:translateX="2" android:translateY="2.5">
+            <path android:fillColor="#1A000000" android:pathData="M36,26H59C73,26 83,35.5 83,48C83,60.5 73,70 59,70H53V75C53,79.4 49.4,83 45,83H37C32.6,83 29,79.4 29,75V33C29,29.1 32.1,26 36,26Z" />
+        </group>
+        <path android:fillColor="#FFFFFF" android:pathData="M36,26H59C73,26 83,35.5 83,48C83,60.5 73,70 59,70H53V75C53,79.4 49.4,83 45,83H37C32.6,83 29,79.4 29,75V33C29,29.1 32.1,26 36,26Z" />
+        <group>
+            <clip-path android:pathData="M58,33.5A14.5,14.5 0,1 1,57.9 33.5Z" />
+            <path android:pathData="M43,33H74V64H43Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient android:type="linear" android:startX="58" android:startY="33" android:endX="58" android:endY="62">
+                        <item android:offset="0" android:color="#FF4A1A6B" />
+                        <item android:offset="0.45" android:color="#FFE8336D" />
+                        <item android:offset="0.72" android:color="#FFFF7A45" />
+                        <item android:offset="1" android:color="#FFFFC857" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path android:fillColor="#FFF1B8" android:pathData="M62.5,47m-4.6,0a4.6,4.6 0,1 1,9.2 0a4.6,4.6 0,1 1,-9.2 0" />
+            <path android:fillColor="#9C1758" android:pathData="M40,60L52,46L58,53L62,50L76,62V66H40Z" />
+            <path android:fillColor="#3A0D3E" android:pathData="M40,66L50,54L58,61L67,53L76,61V66H40Z" />
+        </group>
     </group>
 </vector>

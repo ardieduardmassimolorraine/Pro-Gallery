@@ -16,13 +16,16 @@ fun MediaBrowser(
     vm: GalleryVM, id: String, media: List<Media>, store: Int, sel: Sel,
     modifier: Modifier = Modifier, folders: List<Album> = emptyList(), bottom: Dp = 16.dp,
     mode: Int = vm.viewMode, headers: Boolean = vm.sortBy == 0, picking: Boolean = false,
-    onSwipe: ((Int) -> Unit)? = null
+    onSwipe: ((Int) -> Unit)? = null,
+    hero: Boolean = false, topInset: Int = 0,
+    onHero: (Int) -> Unit = {}, onFolderMenu: (Album) -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary.toArgb()
     val pad = with(LocalDensity.current) { bottom.roundToPx() }
     val selected = sel.paths
     val columns = if (mode == MODE_BIG) vm.videoColumns else vm.columns.coerceIn(2, 6)
     val favorites = vm.favorites
+    val pinned = vm.pinned
     val look = GridLook(vm.corner, vm.gap, vm.animations, vm.sortBy == 2)
     val key = "$id:${vm.sortBy}:${vm.sortDesc}"
     AndroidView(
@@ -36,9 +39,11 @@ fun MediaBrowser(
             g.onSelect = { sel.paths = it }
             g.onColumns = { if (mode == MODE_BIG) vm.updateVideoColumns(it) else vm.updateColumns(it) }
             g.onFolder = { vm.openAlbum(it.dir) }
+            g.onFolderMenu = onFolderMenu
+            g.onHero = onHero
             g.onSwipe = onSwipe
             val first = g.tag != key
-            g.show(media, mode, columns, headers, selected, favorites, folders, look)
+            g.show(media, mode, columns, headers, selected, favorites, folders, look, pinned, hero, topInset)
             if (first) { g.tag = key; g.restore(vm.scroll[key] ?: 0) }
         },
         onRelease = { vm.scroll[key] = it.firstVisible() }

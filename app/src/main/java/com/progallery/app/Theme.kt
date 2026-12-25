@@ -21,8 +21,8 @@ class AppTheme(val en: String, val es: String, val accent: Color, val accent2: C
 }
 
 val AppThemes = listOf(
-    AppTheme("Ruby", "Rubí", Color(0xFFFF2D4F), Color(0xFFB0002E), Color(0xFF0C090B), Color(0xFF1B1519)),
-    AppTheme("Pure black", "Negro puro", Color(0xFFFF1F3D), Color(0xFFD1001F), Color(0xFF000000), Color(0xFF141414)),
+    AppTheme("Ruby", "Rubí", Color(0xFFFF2D4F), Color(0xFFB0002E), Color(0xFF000000), Color(0xFF17171A)),
+    AppTheme("Graphite", "Grafito", Color(0xFF85858F), Color(0xFF45454D), Color(0xFF000000), Color(0xFF17171A)),
     AppTheme("Sapphire", "Zafiro", Color(0xFF4C8DFF), Color(0xFF1B4FD1), Color(0xFF080A10), Color(0xFF141925)),
     AppTheme("Amethyst", "Amatista", Color(0xFFB57BFF), Color(0xFF6A2BD9), Color(0xFF0B0910), Color(0xFF181424)),
     AppTheme("Emerald", "Esmeralda", Color(0xFF24E0A0), Color(0xFF008F68), Color(0xFF07100D), Color(0xFF111C18)),
@@ -51,11 +51,11 @@ fun GalleryTheme(index: Int, content: @Composable () -> Unit) {
         secondaryContainer = lerp(t.bg, t.accent, 0.30f),
         onSecondaryContainer = Color.White,
         background = t.bg,
-        onBackground = Color(0xFFF7F2F4),
+        onBackground = Color(0xFFF5F5F7),
         surface = t.bg,
-        onSurface = Color(0xFFF7F2F4),
+        onSurface = Color(0xFFF5F5F7),
         surfaceVariant = t.surface,
-        onSurfaceVariant = Color(0xFFA99FA4),
+        onSurfaceVariant = Color(0xFFA6A6AD),
         surfaceContainer = t.surface,
         surfaceContainerHigh = lerp(t.surface, Color.White, 0.04f),
         surfaceContainerHighest = lerp(t.surface, Color.White, 0.08f),
