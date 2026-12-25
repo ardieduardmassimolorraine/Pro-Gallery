@@ -84,7 +84,6 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
         private set
     var gap by mutableIntStateOf(prefs.gap)
         private set
-        private set
     var animations by mutableStateOf(prefs.animations)
         private set
     var startTab by mutableIntStateOf(prefs.startTab)
