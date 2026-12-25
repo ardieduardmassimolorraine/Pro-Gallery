@@ -317,7 +317,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                     .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
                     .statusBarsPadding()
                     .displayCutoutPadding()
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                    .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 22.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { vm.pop() }) { Icon(Icons.Default.ArrowBack, tr("Back", "Atrás"), tint = Color.White) }

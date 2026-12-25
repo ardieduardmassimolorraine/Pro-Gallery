@@ -113,15 +113,19 @@ fun SearchScreen(vm: GalleryVM) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { vm.pop() }) { Icon(Icons.Default.ArrowBack, tr("Back", "Atrás")) }
-                Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text(tr("Name, folder, month, year…", "Nombre, carpeta, mes, año…"), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    BasicTextField(
-                        value = query, onValueChange = { query = it; sel.clear() }, singleLine = true,
-                        textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                // toda la barra responde al toque, no solo la línea del texto
+                BasicTextField(
+                    value = query, onValueChange = { query = it; sel.clear() }, singleLine = true,
+                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { field ->
+                        Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) Text(tr("Name, folder, month, year…", "Nombre, carpeta, mes, año…"), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            field()
+                        }
+                    }
+                )
                 if (query.isNotEmpty()) IconButton(onClick = { query = ""; sel.clear() }) { Icon(Icons.Default.Close, tr("Clear", "Borrar")) }
             }
             when {
