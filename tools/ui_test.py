@@ -173,7 +173,18 @@ def t_papelera():
     click("Trash", 4); shot("38_papelera")
     hold(); click("Restore", 5); note(f"restaurar papelera: en papelera {len(ls(T))}, fotos {total()} de {n0}")
 
-for test in [t_inicio, t_foto, t_video, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera]:
+def t_ancho():
+    # un video ancho (16:9), como los grabados en horizontal: debe llenar la pantalla al girar
+    os.system("ffmpeg -loglevel error -y -f lavfi -i testsrc=size=1280x720:rate=30:duration=30 -pix_fmt yuv420p video_ancho.mp4")
+    adb("push", "video_ancho.mp4", "/sdcard/Pictures/Videos/video_ancho.mp4")
+    sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Videos/video_ancho.mp4")
+    time.sleep(3); fresh(); seccion("Videos"); click("video_ancho", 4, True); shot("39_ancho_vertical")
+    tap(540, 500, 1)
+    if find("Rotate") is None: tap(540, 500, 1)
+    click("Rotate", 2); time.sleep(5); shot("40_ancho_horizontal")
+    back(3); alive("tras video ancho")
+
+for test in [t_inicio, t_foto, t_video, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_ancho]:
     note(f"=== {test.__name__}")
     try: test()
     except Exception as e: note(f"ERROR en la prueba {test.__name__}: {e!r}")
