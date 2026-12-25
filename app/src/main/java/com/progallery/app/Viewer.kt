@@ -278,7 +278,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         add(Act(Icons.Default.Info, tr("Details", "Detalles")) { dialog = "info" })
     }
 
-    if (more) ModalBottomSheet(onDismissRequest = { more = false }, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
+    if (more) BottomSheet({ more = false }) {
         LazyVerticalGrid(columns = GridCells.Fixed(4), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp)) {
             gridItems(extras) { a -> ActionButton(Act(a.icon, a.label) { more = false; a.onClick() }) }
         }

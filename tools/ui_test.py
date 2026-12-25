@@ -37,6 +37,11 @@ def click(label, w=2.5, prefix=False, has=False):
     note(f"toque {label}: {p}")
     if p: tap(*p, w)
     return p
+def seccion(nombre, w=2.5):
+    """toca la sección de la barra de abajo (no una carpeta que se llame igual)"""
+    p = next(((x, y) for t, d, x, y in reversed(nodes()) if d == nombre), None)
+    note(f"sección {nombre}: {p}")
+    if p: tap(*p, w)
 def back(w=2): sh("input keyevent 4"); time.sleep(w)
 def start(): sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(8)
 def fresh(): sh(f"am force-stop {PKG}"); start()
@@ -53,6 +58,8 @@ for root, _, files in os.walk("media"):
         sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{p}")
 for p in ["READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"]:
     sh(f"pm grant {PKG} android.permission.{p}")
+# el aviso de Android "pantalla completa" tapa la app la primera vez
+sh("settings put secure immersive_mode_confirmations confirmed")
 time.sleep(5); adb("logcat", "-c")
 V, T = "/sdcard/.ProGalleryVault", "/sdcard/.ProGalleryTrash"
 def ls(d): return sorted(x for x in sh(f"ls {d}").split() if x.endswith((".jpg", ".mp4")))
@@ -76,12 +83,12 @@ def t_foto():
     click("More"); shot("03_mas"); back(); back(); alive("tras mas")
 
 def t_video():
-    fresh(); click("Videos"); shot("04_videos")
+    fresh(); seccion("Videos"); shot("04_videos")
     click("video_", 5, True); alive("abrir video"); shot("05_video_limpio")
     note(f"video sin barra al abrir: {find('Share') is None}")
     tap(540, 700, 1.2); shot("06_video_controles")
     note(f"controles al tocar: share={find('Share')} rotar={find('Rotate')}")
-    fresh(); click("Videos"); click("video_", 4, True)
+    fresh(); seccion("Videos"); click("video_", 4, True)
     a = None
     tap(540, 700, 1); a = texts("/"); back(); click("video_", 4, True)
     swipe(950, 700, 100, 700, 200, 3); tap(540, 700, 1); b = texts("/")
@@ -92,10 +99,10 @@ def t_video():
     if find("Rotate") is None: tap(540, 500, 1)
     click("Rotate", 4); shot("09_horizontal"); tap(1100, 400, 1.2); shot("10_horizontal_controles")
     back(3); alive("volver de video")
-    note(f"un atras sale del video: {find('Gallery') is not None}")
+    note(f"un atras sale del video: {find('Rotate') is None and find('Search') is not None}")
 
 def t_albumes():
-    fresh(); click("Albums"); shot("11_albumes")
+    fresh(); seccion("Albums"); shot("11_albumes")
     click("View"); shot("12_albumes_vista"); click("3"); back(); shot("13_albumes_3")
     p = find("album Vacaciones"); note(f"album: {p}")
     if p: swipe(p[0], p[1], p[0], p[1], 900)
@@ -103,14 +110,14 @@ def t_albumes():
     n0 = total()
     click("Hide folder in the vault"); click("Hide", 5)
     note(f"ocultar carpeta: en boveda {len(ls(V))}, fotos {n0}->{total()}")
-    click("Vault", 3); shot("15_boveda")
+    seccion("Vault", 3); shot("15_boveda")
     click("foto_", 1, True); back()
     hold(); click("Select all"); click("Restore", 6)
     note(f"restaurar carpeta: en boveda {len(ls(V))}, fotos {total()} de {n0}")
 
 def t_boveda():
     fresh(); n0 = total()
-    click("Vault"); shot("16_boveda_vacia")
+    seccion("Vault"); shot("16_boveda_vacia")
     click("Add photos and videos"); shot("17_elegir")
     fotos = [(x, y) for t, d, x, y in nodes() if d.startswith("foto_")]
     for p in fotos[:2]: tap(*p, 1)
@@ -121,11 +128,11 @@ def t_boveda():
 
 def t_buscar():
     fresh(); click("Search"); shot("20_buscar")
-    click("Name, folder", 1.5, True); sh("input text vacaciones"); time.sleep(3); shot("21_resultados")
+    tap(540, 200, 1.5); shot("20b_teclado"); sh("input text vacaciones"); time.sleep(3); shot("21_resultados")
     note(f"resultados: {texts('results')}")
     back(); back(); alive("tras buscar")
     if find("Search") is None: back()
-    click("Search"); note(f"buscador limpio al volver: {find('Name, folder', True) is not None}"); back()
+    click("Search"); shot("21b_otra_vez"); note(f"buscador limpio al volver: {not texts('vacaciones')}"); back()
 
 def t_organizar():
     fresh(); n0 = total()

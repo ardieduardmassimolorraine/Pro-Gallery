@@ -27,7 +27,8 @@ adb("push", "bulk/out/.", "/sdcard/Pictures/")
 adb("reboot"); time.sleep(20); adb("wait-for-device")
 while sh("getprop sys.boot_completed").strip() != "1": time.sleep(5)
 time.sleep(20); adb("root"); time.sleep(4); adb("wait-for-device")
-sh("input keyevent 82")
+sh("input keyevent 224; wm dismiss-keyguard; input keyevent 82; svc power stayon true")
+sh("settings put secure immersive_mode_confirmations confirmed")
 for i in range(120):
     n = sh("content query --uri content://media/external/images/media --projection _id | wc -l").strip()
     if n.isdigit() and int(n) >= 5000: break
@@ -37,11 +38,18 @@ log.append(sh("content query --uri content://media/external/images/media --proje
 log.append(sh("ls -R /sdcard/Pictures | wc -l").strip() + " nombres en Pictures")
 for p in ["READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"]: sh(f"pm grant {PKG} android.permission.{p}")
 time.sleep(20)
+def shot(n): open(f"shots/{n}.png", "wb").write(adb("exec-out", "screencap", "-p"))
+def save(): open("shots/perf.txt", "w").write("\n".join(log) + "\n")
 def measure(name, action, wait=10):
     sh("logcat -c"); action(); time.sleep(wait)
     s = [int(x) for x in re.findall(r"Skipped (\d+) frames", sh("logcat -d -s Choreographer:I"))]
     log.append(f"{name}: peor congelamiento {max(s, default=0)} cuadros, total {sum(s)}")
-def tap(p): return lambda: sh(f"input tap {p[0]} {p[1]}")
+    shot(f"perf_{len(log):02d}"); save()
+def tap(p):
+    if p is None:
+        log.append("no se encontró el botón"); shot("sin_boton"); save()
+        return lambda: None
+    return lambda: sh(f"input tap {p[0]} {p[1]}")
 measure("abrir app", lambda: sh(f"am start -n {PKG}/.MainActivity"), 20)
 for round_ in (1, 2):
     p = find("Buscar", "Search"); measure(f"abrir buscador ({round_})", tap(p), 15)
@@ -52,5 +60,5 @@ measure("deslizar álbumes", lambda: [sh("input swipe 540 1700 540 500 200") for
 p = find("Galería", "Gallery", "Photos"); measure("volver a galería", tap(p))
 measure("deslizar galería", lambda: [sh("input swipe 540 1700 540 400 150") for _ in range(8)], 4)
 p = find("Ajustes", "Settings"); measure("abrir ajustes", tap(p))
-open("shots/perf.txt", "w").write("\n".join(log) + "\n")
+save()
 open("shots/crash.txt", "wb").write(adb("logcat", "-d", "-b", "crash"))

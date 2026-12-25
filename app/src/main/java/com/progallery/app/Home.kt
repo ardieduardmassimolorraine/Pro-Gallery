@@ -189,8 +189,8 @@ private fun NavPill(tab: Int, onTab: (Int) -> Unit) {
 /** tab: sección desde la que se abre (1 = videos, 2 = álbumes); -1 = una carpeta. */
 @Composable
 fun ViewSheet(vm: GalleryVM, tab: Int, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 36.dp)) {
+    BottomSheet(onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
             Text(tr("View", "Vista"), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             when (tab) {
                 1 -> {
@@ -366,8 +366,8 @@ fun AlbumMenu(vm: GalleryVM, album: Album, open: Boolean, onDismiss: () -> Unit)
     val pinned = album.dir in vm.pinned
     val size = remember(album) { album.items.sumOf { it.size } }
     when (step) {
-        "" -> ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
+        "" -> BottomSheet(onDismiss) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Photo(album.cover, Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)))
                     Column(Modifier.padding(start = 14.dp)) {
@@ -451,7 +451,10 @@ fun VaultPickScreen(vm: GalleryVM) {
 // ---------------------------------------------------------------- Carpeta y papelera
 
 @Composable
-private fun ListScreen(vm: GalleryVM, title: String, id: String, shown: List<Media>, store: Int, empty: String, extra: @Composable RowScope.() -> Unit) {
+private fun ListScreen(
+    vm: GalleryVM, title: String, id: String, shown: List<Media>, store: Int, empty: String,
+    mode: Int = vm.viewMode, extra: @Composable RowScope.() -> Unit
+) {
     val sel = remember { Sel() }
     BackHandler(enabled = sel.active) { sel.clear() }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -459,7 +462,7 @@ private fun ListScreen(vm: GalleryVM, title: String, id: String, shown: List<Med
             if (sel.active) SelectionHeader(sel, shown)
             else Header(title, countLabel(shown.size), back = { vm.pop() }, actions = extra)
             if (shown.isEmpty()) EmptyState(empty, Icons.Default.PhotoLibrary)
-            else MediaBrowser(vm, id, shown, store, sel, Modifier.fillMaxSize().padding(horizontal = 4.dp), bottom = 110.dp)
+            else MediaBrowser(vm, id, shown, store, sel, Modifier.fillMaxSize().padding(horizontal = 4.dp), bottom = 110.dp, mode = mode)
         }
         if (sel.active) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) {
             SelectionActions(vm, sel, shown, store)
@@ -472,12 +475,16 @@ fun AlbumScreen(vm: GalleryVM, dir: String) {
     val shown = remember(vm.all, dir, vm.sortBy, vm.sortDesc) { vm.sorted(vm.all.filter { it.dir == dir }) }
     var options by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    ListScreen(vm, File(dir).name, "album:$dir", shown, 0, tr("This album is empty", "Este álbum está vacío")) {
+    val videosOnly = remember(shown) { shown.isNotEmpty() && shown.all { it.isVideo } }
+    ListScreen(
+        vm, File(dir).name, "album:$dir", shown, 0, tr("This album is empty", "Este álbum está vacío"),
+        mode = if (videosOnly && vm.viewMode != MODE_LIST) MODE_BIG else vm.viewMode
+    ) {
         CircleBtn(Icons.Default.DashboardCustomize, tr("View", "Vista")) { options = true }
         if (shown.isNotEmpty()) CircleBtn(Icons.Default.AutoAwesomeMotion, tr("Organize", "Organizar")) { vm.push(Screen.Organize(shown)) }
         CircleBtn(Icons.Default.MoreVert, tr("Folder options", "Opciones de la carpeta")) { menu = true }
     }
-    if (options) ViewSheet(vm, -1) { options = false }
+    if (options) ViewSheet(vm, if (videosOnly && vm.viewMode != MODE_LIST) 1 else -1) { options = false }
     if (menu) vm.albums.firstOrNull { it.dir == dir }?.let { a -> AlbumMenu(vm, a, open = false) { menu = false } }
 }
 

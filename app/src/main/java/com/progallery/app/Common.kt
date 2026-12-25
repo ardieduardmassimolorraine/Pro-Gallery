@@ -25,6 +25,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -116,6 +121,19 @@ class Sel {
     fun clear() { paths = emptySet() }
 }
 
+/** Hoja inferior que abre completa y deja libre la zona de los botones de Android. */
+@Composable
+fun BottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val nav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Column(Modifier.padding(bottom = nav), content = content)
+    }
+}
+
 @Composable
 fun EmptyState(text: String, icon: ImageVector, action: String? = null, onAction: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -152,7 +170,7 @@ fun CircleBtn(icon: ImageVector, label: String, tint: Color = Color.Unspecified,
 fun AlbumPickerDialog(vm: GalleryVM, title: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val albums = vm.albums
     var creating by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
+    BottomSheet(onDismiss) {
         Text(title, Modifier.padding(start = 20.dp, bottom = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
