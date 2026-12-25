@@ -108,7 +108,7 @@ fun SearchScreen(vm: GalleryVM) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(
-                Modifier.padding(12.dp).fillMaxWidth().neon(CircleShape, 1.2.dp, 10.dp).clip(CircleShape)
+                Modifier.padding(12.dp).fillMaxWidth().soft(CircleShape).clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

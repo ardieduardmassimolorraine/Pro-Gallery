@@ -382,7 +382,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         if (locked && videoChrome && !vm.inPip) {
             Button(
                 onClick = { locked = false },
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp).neon(CircleShape)
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp)
             ) {
                 Icon(Icons.Default.LockOpen, null)
                 Text(tr("Unlock", "Desbloquear"), Modifier.padding(start = 8.dp))

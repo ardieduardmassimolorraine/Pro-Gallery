@@ -163,7 +163,7 @@ def t_vistas():
     click("View"); click("Grid"); back()
     click("foto_", 4, True); click("Edit", 5); alive("editor"); shot("36_editor"); back(); back(); alive("tras editor")
     swipe(900, 1200, 150, 1200, 200, 3); shot("37_deslizar_seccion")
-    note(f"deslizar cambia de seccion: {texts('Videos ·')}")
+    note(f"deslizar cambia de seccion: {texts(' videos')}")
 
 def t_papelera():
     fresh(); n0 = total()
@@ -172,6 +172,16 @@ def t_papelera():
     for _ in range(3): swipe(540, 1900, 540, 400, 250, 0.8)
     click("Trash", 4); shot("38_papelera")
     hold(); click("Restore", 5); note(f"restaurar papelera: en papelera {len(ls(T))}, fotos {total()} de {n0}")
+
+def t_p30():
+    # mismo ancho en puntos que un P30 lite (360dp): el título y las tarjetas deben caber
+    sh("wm density 480"); fresh(); shot("41_p30_inicio")
+    note(f"titulo entero a 360dp: {find('Pro Gallery') is not None}")
+    click("folder ", 3, True); shot("42_p30_carpeta"); back()
+    seccion("Albums"); shot("43_p30_albumes")
+    seccion("Favorites"); shot("44_p30_favoritos")
+    sh("wm density reset")
+    sh(f"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{PKG}"); time.sleep(5); shot("45_icono")
 
 def t_ancho():
     # un video ancho (16:9), como los grabados en horizontal: debe llenar la pantalla al girar
@@ -184,7 +194,7 @@ def t_ancho():
     click("Rotate", 2); time.sleep(5); shot("40_ancho_horizontal")
     back(3); alive("tras video ancho")
 
-for test in [t_inicio, t_foto, t_video, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_ancho]:
+for test in [t_inicio, t_foto, t_video, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_ancho, t_p30]:
     note(f"=== {test.__name__}")
     try: test()
     except Exception as e: note(f"ERROR en la prueba {test.__name__}: {e!r}")

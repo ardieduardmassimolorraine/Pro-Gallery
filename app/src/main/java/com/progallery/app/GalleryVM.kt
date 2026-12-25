@@ -84,7 +84,6 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
         private set
     var gap by mutableIntStateOf(prefs.gap)
         private set
-    var glow by mutableStateOf(prefs.glow)
         private set
     var animations by mutableStateOf(prefs.animations)
         private set
@@ -145,7 +144,6 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
     fun updateBgPlay(v: Boolean) { bgPlay = v; prefs.bgPlay = v }
     fun updateCorner(v: Int) { corner = v; prefs.corner = v }
     fun updateGap(v: Int) { gap = v; prefs.gap = v }
-    fun updateGlow(v: Boolean) { glow = v; prefs.glow = v }
     fun updateAnimations(v: Boolean) { animations = v; prefs.animations = v }
     fun updateStartTab(v: Int) { startTab = v; prefs.startTab = v }
     fun updateTopFolders(v: Boolean) { topFolders = v; prefs.topFolders = v }

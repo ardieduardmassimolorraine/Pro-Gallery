@@ -54,7 +54,6 @@ class Prefs(ctx: Context) {
     var bgPlay: Boolean get() = bool("bgPlay", true); set(v) = put("bgPlay", v)
     var corner: Int get() = int("corner", 1); set(v) = put("corner", v)
     var gap: Int get() = int("gap", 1); set(v) = put("gap", v)
-    var glow: Boolean get() = bool("glow", true); set(v) = put("glow", v)
     var animations: Boolean get() = bool("animations", true); set(v) = put("animations", v)
     var startTab: Int get() = int("startTab", 0); set(v) = put("startTab", v)
     var topFolders: Boolean get() = bool("topFolders", true); set(v) = put("topFolders", v)

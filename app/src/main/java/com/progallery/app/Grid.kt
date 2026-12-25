@@ -82,10 +82,6 @@ private fun View.pressFeedback() {
     }
 }
 
-private fun View.neonFrame(radius: Int, color: Int) {
-    foreground = GradientDrawable().apply { cornerRadius = radius.toFloat(); setStroke(dp(1.2f), color) }
-}
-
 /** Celda cuadrada o proporcional (mosaico). */
 private open class ThumbCell(ctx: Context) : FrameLayout(ctx) {
     var ratio = 1f
@@ -175,8 +171,7 @@ private class BigCell(ctx: Context) : FrameLayout(ctx) {
         title.visibility = if (columns < 3) View.VISIBLE else View.GONE
         sub.text = (if (favorite) "♥  " else "") + fmtDuration(m.duration) + "  ·  " + fmtSize(m.size)
         play.visibility = if (columns < 3) View.VISIBLE else View.GONE
-        play.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x66000000); setStroke(dp(2f), accent) }
-        neonFrame(dp(20f), accent)
+        play.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x80000000.toInt()) }
         pressFeedback()
     }
 }
@@ -401,8 +396,8 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
 
     private fun foldersView(): RecyclerView = RecyclerView(context).apply {
         layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
-        layoutParams = RecyclerView.LayoutParams(-1, dp(134f))
-        setPadding(dp(4f), dp(8f), dp(4f), 0)
+        layoutParams = RecyclerView.LayoutParams(-1, dp(188f))
+        setPadding(dp(4f), dp(4f), dp(4f), 0)
         clipToPadding = false
         itemAnimator = null
         isNestedScrollingEnabled = false
@@ -413,28 +408,30 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
         rv.adapter = object : RecyclerView.Adapter<Holder>() {
             override fun getItemCount() = data.size
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-                val box = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = RecyclerView.LayoutParams(dp(86f), -1).apply { setMargins(dp(5f), 0, dp(5f), 0) }
+                val card = FrameLayout(context).apply {
+                    round(dp(18f))
+                    layoutParams = RecyclerView.LayoutParams(dp(128f), -1).apply { setMargins(dp(4f), 0, dp(4f), 0) }
                     pressFeedback()
                 }
-                val card = FrameLayout(context).apply { round(dp(24f)); neonFrame(dp(24f), accent) }
                 card.addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }, LayoutParams(-1, -1))
-                box.addView(card, LinearLayout.LayoutParams(dp(86f), dp(86f)))
-                box.addView(TextView(context).apply {
-                    setTextColor(0xFFF7F2F4.toInt()); textSize = 12f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-                    gravity = Gravity.CENTER; setPadding(0, dp(6f), 0, 0)
-                })
-                return Holder(box)
+                card.addView(View(context).apply {
+                    background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE6000000.toInt(), 0x00000000, 0x00000000))
+                }, LayoutParams(-1, -1))
+                card.addView(TextView(context).apply {
+                    setTextColor(Color.WHITE); textSize = 14f; typeface = Typeface.DEFAULT_BOLD; maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(dp(12f), 0, dp(10f), dp(12f))
+                }, LayoutParams(-1, -2, Gravity.BOTTOM))
+                return Holder(card)
             }
 
             override fun onBindViewHolder(h: Holder, position: Int) {
-                val box = h.itemView as LinearLayout
+                val card = h.itemView as FrameLayout
                 val a = data[position]
-                ((box.getChildAt(0) as FrameLayout).getChildAt(0) as ImageView).loadThumb(a.cover)
-                (box.getChildAt(1) as TextView).text = a.name
-                box.contentDescription = "folder " + a.name
-                box.setOnClickListener { onFolder(a) }
+                (card.getChildAt(0) as ImageView).loadThumb(a.cover, 384, 512)
+                (card.getChildAt(2) as TextView).text = a.name
+                card.contentDescription = "folder " + a.name
+                card.setOnClickListener { onFolder(a) }
             }
         }
     }

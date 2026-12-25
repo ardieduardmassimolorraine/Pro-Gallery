@@ -221,7 +221,7 @@ private fun LevelBar(hud: Hud) {
     val level by animateFloatAsState(hud.level, label = "level")
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.width(46.dp).height(190.dp).neon(CircleShape, 1.5.dp, 22.dp).clip(CircleShape).background(Color(0xB3000000)),
+            Modifier.width(46.dp).height(190.dp).soft(CircleShape, 12.dp).clip(CircleShape).background(Color(0xB3000000)),
             contentAlignment = Alignment.BottomCenter
         ) {
             Box(
@@ -299,7 +299,7 @@ fun CenterControls(controller: Player?, state: Playback, onUse: () -> Unit, modi
 @Composable
 private fun BigButton(icon: ImageVector, label: String, size: Int, ring: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(size.dp).then(if (ring) Modifier.neon(CircleShape, 2.dp, 18.dp) else Modifier)
+        Modifier.size(size.dp).then(if (ring) Modifier.soft(CircleShape) else Modifier)
             .clip(CircleShape).background(Color(0x80000000)).clickable { onClick() },
         contentAlignment = Alignment.Center
     ) { Icon(icon, label, Modifier.size((size * 0.55f).dp), tint = Color.White) }

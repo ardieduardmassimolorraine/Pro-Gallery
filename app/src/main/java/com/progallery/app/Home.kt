@@ -95,7 +95,7 @@ fun HomeScreen(vm: GalleryVM) {
                     4 -> tr("Private and hidden", "Privado y oculto")
                     else -> if (videos == shown.size) "$videos videos" else "${shown.size - videos} " + tr("photos", "fotos") + " · $videos videos"
                 }
-                Header("Pro Gallery", tabName(tab) + " · " + info, brand = true) {
+                Header(if (tab == 0) "Pro Gallery" else tabName(tab), info, brand = tab == 0) {
                     CircleBtn(Icons.Default.Search, tr("Search", "Buscar")) { vm.push(Screen.Search()) }
                     if (tab == 4) {
                         if (!locked) CircleBtn(Icons.Default.Add, tr("Add to vault", "Agregar a la bóveda")) { vm.push(Screen.VaultPick()) }
@@ -153,8 +153,8 @@ fun Header(title: String, subtitle: String, back: (() -> Unit)? = null, brand: B
         }
         Column(Modifier.weight(1f)) {
             Text(
-                title, fontSize = if (brand) 23.sp else 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, letterSpacing = (-0.5).sp, style = if (brand) neonText() else LocalTextStyle.current
+                title, fontSize = if (brand) 26.sp else 28.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, letterSpacing = (-0.5).sp
             )
             Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -165,7 +165,7 @@ fun Header(title: String, subtitle: String, back: (() -> Unit)? = null, brand: B
 @Composable
 private fun NavPill(tab: Int, onTab: (Int) -> Unit) {
     Row(
-        Modifier.neon(CircleShape, 1.2.dp, 18.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+        Modifier.soft(CircleShape, 18.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(6.dp).animateContentSize(),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -282,7 +282,7 @@ fun SelectionActions(vm: GalleryVM, sel: Sel, shown: List<Media>, store: Int) {
     val st = if (store == 2) Trash else Vault
     var dialog by remember { mutableStateOf("") }
     Row(
-        Modifier.fillMaxWidth().neon(RoundedCornerShape(26.dp), 1.2.dp, 18.dp).clip(RoundedCornerShape(26.dp))
+        Modifier.fillMaxWidth().soft(RoundedCornerShape(26.dp), 18.dp).clip(RoundedCornerShape(26.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant).padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
@@ -440,7 +440,7 @@ fun VaultPickScreen(vm: GalleryVM) {
                 vm.pop()
             },
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp).fillMaxWidth().height(54.dp)
-                .neon(CircleShape, 1.5.dp, 20.dp)
+                .soft(CircleShape, 14.dp)
         ) {
             Icon(Icons.Default.Lock, null)
             Text(tr("Hide ${sel.paths.size}", "Ocultar ${sel.paths.size}"), Modifier.padding(start = 10.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold)

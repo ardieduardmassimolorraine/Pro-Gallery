@@ -230,7 +230,7 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).graphicsLayer { clip = false }, contentAlignment = Alignment.Center) {
             if (cur == null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(tr("All done!", "¡Todo en orden!"), fontSize = 26.sp, fontWeight = FontWeight.Bold, style = neonText())
+                    Text(tr("All done!", "¡Todo en orden!"), fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Button(onClick = { finish() }, Modifier.padding(top = 16.dp)) { Text(tr("Finish", "Terminar")) }
                 }
             } else key(cur.path) {
@@ -287,7 +287,7 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
                             // capa que recibe los toques en lugar del reproductor
                             Box(Modifier.fillMaxSize())
                             if (!playing) Box(
-                                Modifier.align(Alignment.Center).size(76.dp).neon(CircleShape, 2.dp).clip(CircleShape).background(Color(0x88000000)),
+                                Modifier.align(Alignment.Center).size(76.dp).clip(CircleShape).background(Color(0x88000000)),
                                 contentAlignment = Alignment.Center
                             ) { Icon(Icons.Default.PlayArrow, tr("Play", "Reproducir"), Modifier.size(44.dp), tint = Color.White) }
                         }
@@ -426,7 +426,7 @@ private fun Folder(
         Box(Modifier.size(if (hot) 72.dp else 64.dp)) {
             Box(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp))
-                    .border(if (hot) 3.dp else 1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (hot || pinned) 1f else 0.35f), RoundedCornerShape(20.dp))
+                    .then(if (hot) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier)
             ) { cover() }
             if (pinned) Box(
                 Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),

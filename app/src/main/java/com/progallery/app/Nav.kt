@@ -88,7 +88,7 @@ fun PermissionScreen(onRequest: () -> Unit) {
     ) {
         Icon(Icons.Default.PhotoAlbum, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(20.dp))
-        Text("Pro Gallery", fontSize = 34.sp, fontWeight = FontWeight.Black, style = neonText())
+        Text("Pro Gallery", fontSize = 34.sp, fontWeight = FontWeight.Black)
         Spacer(Modifier.height(12.dp))
         Text(
             tr(

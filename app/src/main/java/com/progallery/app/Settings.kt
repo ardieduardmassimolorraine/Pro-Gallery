@@ -44,7 +44,7 @@ fun SettingsScreen(vm: GalleryVM) {
         Header(tr("Settings", "Ajustes"), "Pro Gallery", back = { vm.pop() }) {}
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).navigationBarsPadding()) {
             Column(
-                Modifier.fillMaxWidth().neon(RoundedCornerShape(26.dp), 1.5.dp, 18.dp).clip(RoundedCornerShape(26.dp))
+                Modifier.fillMaxWidth().soft(RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp))
                     .background(Accent).clickable { vm.push(Screen.Storage) }.padding(20.dp)
             ) {
                 Text(tr("Your gallery uses", "Tu galería ocupa"), color = Color(0xCCFFFFFF), fontSize = 13.sp)
@@ -75,7 +75,6 @@ fun SettingsScreen(vm: GalleryVM) {
                         ) { if (vm.themeIndex == i) Icon(Icons.Default.Check, t.name, tint = Color.White) }
                     }
                 }
-                Toggle(Icons.Default.AutoAwesome, tr("Neon glow", "Brillo neón"), vm.glow) { vm.updateGlow(it) }
                 Toggle(Icons.Default.Animation, tr("Animations", "Animaciones"), vm.animations) { vm.updateAnimations(it) }
             }
 
@@ -118,7 +117,7 @@ fun SettingsScreen(vm: GalleryVM) {
 
             // pie de página
             Column(Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Pro Gallery", fontSize = 22.sp, fontWeight = FontWeight.Black, style = neonText())
+                Text("Pro Gallery", fontSize = 22.sp, fontWeight = FontWeight.Black)
                 Text("Atlas Company", Modifier.padding(top = 4.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text(tr("Version ", "Versión ") + version, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

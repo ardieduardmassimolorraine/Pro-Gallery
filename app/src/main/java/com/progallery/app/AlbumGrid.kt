@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -40,8 +41,8 @@ private class AlbumCell(ctx: Context) : LinearLayout(ctx) {
         pin.apply { text = "📌"; textSize = 13f; gravity = Gravity.CENTER }
         box.addView(pin, FrameLayout.LayoutParams((28 * d).toInt(), (28 * d).toInt(), Gravity.TOP or Gravity.END).apply { setMargins(0, (8 * d).toInt(), (8 * d).toInt(), 0) })
         addView(box, LayoutParams(-1, -2))
-        name.apply { setTextColor(0xFFF7F2F4.toInt()); maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding((4 * d).toInt(), (6 * d).toInt(), 0, 0) }
-        count.apply { setTextColor(0xFFA9A0AC.toInt()); maxLines = 1; setPadding((4 * d).toInt(), 0, 0, 0) }
+        name.apply { setTextColor(0xFFF7F2F4.toInt()); typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding((4 * d).toInt(), (6 * d).toInt(), 0, 0) }
+        count.apply { setTextColor(0xFFA99FA4.toInt()); maxLines = 1; setPadding((4 * d).toInt(), 0, 0, 0) }
         addView(name); addView(count)
     }
 
@@ -51,11 +52,10 @@ private class AlbumCell(ctx: Context) : LinearLayout(ctx) {
             override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
         }
         box.clipToOutline = true
-        box.foreground = GradientDrawable().apply { cornerRadius = radius; setStroke((1.4f * d).toInt(), accent) }
         box.invalidateOutline()
         cover.loadThumb(a.cover)
         pin.visibility = if (pinned) View.VISIBLE else View.GONE
-        pin.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC000000.toInt()); setStroke((1 * d).toInt(), accent) }
+        pin.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent) }
         name.text = a.name
         name.textSize = if (columns <= 2) 15f else if (columns == 3) 13f else 11f
         count.text = if (columns <= 3) "${a.items.size} " + tr("items", "elementos") else "${a.items.size}"

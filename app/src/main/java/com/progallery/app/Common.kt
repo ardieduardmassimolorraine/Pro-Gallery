@@ -140,7 +140,7 @@ fun EmptyState(text: String, icon: ImageVector, action: String? = null, onAction
         Icon(icon, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.outline)
         Spacer(Modifier.height(12.dp))
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, fontSize = 15.sp)
-        if (action != null) Button(onClick = onAction, modifier = Modifier.padding(top = 18.dp).neon(CircleShape)) { Text(action) }
+        if (action != null) Button(onClick = onAction, modifier = Modifier.padding(top = 18.dp)) { Text(action) }
     }
 }
 
