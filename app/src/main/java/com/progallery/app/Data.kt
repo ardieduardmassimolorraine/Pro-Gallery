@@ -340,11 +340,15 @@ object Repo {
         val r = android.media.MediaMetadataRetriever()
         return try {
             r.setDataSource(m.path)
-            val bmp = r.getFrameAtTime(ms * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST) ?: return false
+            // algunos videos no entregan el cuadro exacto: se toma el más cercano que sí se pueda
+            val bmp = r.getFrameAtTime(ms * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST)
+                ?: r.getFrameAtTime(ms * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: return false
             val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "ProGallery")
             saveBitmap(ctx, bmp, dir, File(m.path).nameWithoutExtension + "_" + (ms / 1000) + "s", false)
             true
         } catch (e: Exception) {
+            android.util.Log.e("ProGallery", "frame", e)
             false
         } finally {
             r.release()

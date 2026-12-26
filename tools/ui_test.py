@@ -72,7 +72,7 @@ def bajar(label, w=3):
     """baja por una pantalla hasta ver el botón y lo toca"""
     for _ in range(8):
         p = find(label)
-        if p and p[1] < 2100: break
+        if p and 100 < p[1] < 2100: break
         swipe(540, 1800, 540, 900, 500, 0.8)
     return click(label, w)
 def archivo(ruta): return sh(f"ls {ruta} 2>/dev/null").split()
@@ -124,7 +124,10 @@ def t_video():
     click("premiere ", 4, True); alive("abrir video"); shot("05_video_limpio")
     note(f"video sin barra al abrir: {find('Share') is None}")
     tap(540, 700, 1.0); shot("06_video_controles")
+    # en pausa los controles no se esconden mientras se leen
+    tap(540, 1137, 1.0)
     note(f"controles al tocar: share={find('Share')} rotar={find('Rotate')} siguiente={find('Next video')}")
+    tap(540, 1137, 1.0)
     # deslizar por el centro cambia de video
     a = pagina() or (tap(540, 700, 1) or pagina())
     tap(540, 700, 1)
@@ -141,7 +144,10 @@ def t_video():
     during_swipe("08b_volumen", 880, 1200, 880, 800)
     tap(540, 700, 1)
     if find("Rotate") is None: tap(540, 700, 1)
-    click("Save frame", 4); note(f"fotograma guardado: {archivo('/sdcard/Pictures/ProGallery/')}")
+    tap(540, 1137, 1.0)
+    click("Save frame", 6); note(f"fotograma guardado: {archivo('/sdcard/Pictures/ProGallery/')}")
+    note(f"registro: {sh('logcat -d -s ProGallery | tail -5')}")
+    tap(540, 1137, 1.0)
     if find("Rotate") is None: tap(540, 700, 1)
     click("Rotate", 4); shot("09_horizontal"); tap(1100, 400, 1.2); shot("10_horizontal_controles")
     back(3); alive("volver de video")
@@ -153,7 +159,9 @@ def t_disenos():
     seccion("Videos", 4)
     for n in ("Posters", "Wide", "List", "Stage"): click("layout " + n, 4); shot("71_videos_" + n)
     seccion("Albums", 3)
-    for n in ("Covers", "Circles", "List", "Cards"): click("layout " + n, 3); shot("72_albumes_" + n)
+    for n in ("Covers", "Circles", "List", "Cards"):
+        click("layout " + n, 3); shot("72_albumes_" + n)
+    note(f"selector de albumes visible: {find('layout Cards') is not None}")
     seccion("Favorites", 3); shot("73_favoritos")
 
 def t_albumes():
@@ -292,7 +300,9 @@ def t_seleccion():
         swipe(x, y, x + 200 if x < 540 else x - 200, y, 500, 2); shot("56_desmarcar")
         note(f"tras deslizar de lado sobre {d}: {texts('selected')}")
     click("Cancel")
-    fresh(); f = fotos_en_pantalla()[1:]
+    # las fotos deben quedar por encima del panel que sale al seleccionar
+    fresh(); swipe(540, 1600, 540, 900, 700, 2)
+    f = [p for p in fotos_en_pantalla() if 300 < p[2] < 1500]
     n0, v0 = total(), en("Vacaciones")
     origen = [d for d, x, y in f if int(d.split("_")[1].split(".")[0]) % 8 in (1, 2, 3, 4)][:2]
     pts = [(x, y) for d, x, y in f if d in origen]
@@ -403,7 +413,10 @@ def t_renombrar():
     fresh(); f = fotos_en_pantalla()[1:]
     if len(f) < 2: return
     swipe(f[0][1], f[0][2], f[0][1], f[0][2], 900); tap(f[1][1], f[1][2], 1)
-    click("Rename", 2); sh("input text viaje"); time.sleep(1.5); shot("92_renombrar"); click("Rename", 6, False)
+    click("Rename", 2)
+    c = find("Cancel")
+    if c: tap(540, c[1] - 210, 1)
+    sh("input text viaje"); time.sleep(1.5); shot("92_renombrar"); click("Rename", 6, False)
     if not sh("find /sdcard/Pictures -name 'viaje_*'").split():
         p = [(x, y) for t, d, x, y in nodes() if t == "Rename"]
         if p: tap(*p[-1], 6)
@@ -417,7 +430,7 @@ def t_barra():
     time.sleep(5); fresh(); click("layout Grid", 3)
     swipe(540, 1700, 540, 600, 300, 1.5); shot("93_barra")
     swipe(540, 500, 540, 2100, 100, 0.2); swipe(540, 500, 540, 2100, 100, 0.2)
-    p = find("Settings"); note(f"ajustes: {p}")
+    time.sleep(3); p = find("Settings"); note(f"ajustes: {p}")
     swipe(540, 1700, 540, 1500, 200, 0.2); swipe(540, 1500, 540, 1900, 100, 0.1)
     if p: tap(*p, 3)
     note(f"la rueda responde con la barra visible: {find('Theme') is not None}")

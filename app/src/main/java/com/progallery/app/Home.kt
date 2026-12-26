@@ -469,9 +469,10 @@ private fun AlbumsTop(vm: GalleryVM) {
             if (items.isEmpty()) null else Triple(s, items.maxByOrNull { it.date }!!, items.size)
         }
     }
-    LayoutBar(vm, ALBUM_LAYOUTS, vm.albumMode) { vm.updateAlbumMode(it) }
-    GalleryTheme(vm.themeIndex) {
-        Column {
+    // dentro de una columna: sueltos, se dibujaban uno encima del otro y el selector quedaba tapado
+    Column {
+        LayoutBar(vm, ALBUM_LAYOUTS, vm.albumMode) { vm.updateAlbumMode(it) }
+        GalleryTheme(vm.themeIndex) {
             LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                 items(smart, key = { it.first.id }) { (s, cover, n) ->
                     Box(Modifier.width(128.dp).height(84.dp).clip(RoundedCornerShape(18.dp)).clickable { vm.openAlbum(s.id) }.semantics { contentDescription = "smart " + s.title }) {
