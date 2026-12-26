@@ -1,0 +1,80 @@
+=== t_inicio
+titulo: ['PRO GALLERY'] carpetas arriba: ['folder Camera', 'folder Vacaciones', 'folder Screenshots', 'folder Videos']
+botones de la portada: [True, True, True, True]
+=== t_editor
+toque foto_: (540, 504)
+toque Edit: (540, 2001)
+toque Auto enhance: (655, 154)
+toque Draw: (810, 1895)
+toque Pixelate: (553, 1378)
+toque Text: (630, 1895)
+toque ❤️: (97, 1628)
+toque Frame: (990, 1895)
+toque Polaroid: (830, 1598)
+toque Filters: (90, 1895)
+toque Golden: None
+toque Save: (961, 154)
+avisos al guardar: --------- beginning of system
+--------- beginning of main
+
+guardar copia editada: fotos 32->33 ['/sdcard/Pictures/Camera/foto_1_edit.jpg']
+=== t_tamano
+toque foto_: (540, 504)
+toque More: (966, 2001)
+toque Resize: (921, 1615)
+toque Save copy: (793, 1067)
+copia al tamaño pedido: ['/sdcard/Pictures/Camera/foto_1_edit_500x456.jpg']
+=== t_renombrar
+toque Rename: (630, 1970)
+toque Rename: (811, 893)
+renombrar en bloque: ['/sdcard/Pictures/Camera/viaje_2.jpg', '/sdcard/Pictures/Camera/viaje_1.jpg']
+=== t_duplicados
+toque Settings: (992, 143)
+toque Duplicates and look-alikes: (440, 1876)
+grupos: ['2 groups'] ['Identical copies'] ['Look alike · check before deleting']
+toque Move : (540, 2029)
+borrar copias sobrantes: fotos 35->34
+=== t_barra
+toque layout Grid: (414, 1118)
+ajustes: (992, 143)
+la rueda responde con la barra visible: True
+/sdcard/Pictures/Camera/foto_10.jpg
+/sdcard/Pictures/Camera/foto_11.jpg
+/sdcard/Pictures/Camera/foto_12.jpg
+/sdcard/Pictures/Camera/foto_17.jpg
+/sdcard/Pictures/Camera/foto_18.jpg
+/sdcard/Pictures/Camera/foto_19.jpg
+/sdcard/Pictures/Camera/foto_1_edit_500x456.jpg
+/sdcard/Pictures/Camera/foto_2.jpg
+/sdcard/Pictures/Camera/foto_20.jpg
+/sdcard/Pictures/Camera/foto_25.jpg
+/sdcard/Pictures/Camera/foto_26.jpg
+/sdcard/Pictures/Camera/foto_27.jpg
+/sdcard/Pictures/Camera/foto_28.jpg
+/sdcard/Pictures/Camera/foto_3.jpg
+/sdcard/Pictures/Camera/foto_4.jpg
+/sdcard/Pictures/Camera/foto_9.jpg
+/sdcard/Pictures/Camera/viaje_1.jpg
+/sdcard/Pictures/Camera/viaje_2.jpg
+/sdcard/Pictures/Camera/video_4.mp4
+/sdcard/Pictures/Camera/video_5.mp4
+/sdcard/Pictures/Screenshots/foto_16.jpg
+/sdcard/Pictures/Screenshots/foto_24.jpg
+/sdcard/Pictures/Screenshots/foto_32.jpg
+/sdcard/Pictures/Screenshots/foto_8.jpg
+/sdcard/Pictures/Vacaciones/foto_13.jpg
+/sdcard/Pictures/Vacaciones/foto_14.jpg
+/sdcard/Pictures/Vacaciones/foto_15.jpg
+/sdcard/Pictures/Vacaciones/foto_21.jpg
+/sdcard/Pictures/Vacaciones/foto_22.jpg
+/sdcard/Pictures/Vacaciones/foto_23.jpg
+/sdcard/Pictures/Vacaciones/foto_29.jpg
+/sdcard/Pictures/Vacaciones/foto_30.jpg
+/sdcard/Pictures/Vacaciones/foto_31.jpg
+/sdcard/Pictures/Vacaciones/foto_5.jpg
+/sdcard/Pictures/Vacaciones/foto_6.jpg
+/sdcard/Pictures/Vacaciones/foto_7.jpg
+/sdcard/Pictures/Videos/video_1.mp4
+/sdcard/Pictures/Videos/video_2.mp4
+/sdcard/Pictures/Videos/video_3.mp4
+
