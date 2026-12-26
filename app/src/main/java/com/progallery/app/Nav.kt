@@ -89,7 +89,12 @@ fun AppRoot(vm: GalleryVM, onRequestAccess: () -> Unit) {
     }
 }
 
-lAlignment = Alignment.CenterHorizontally
+@Composable
+fun PermissionScreen(onRequest: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(Icons.Default.PhotoAlbum, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(20.dp))
