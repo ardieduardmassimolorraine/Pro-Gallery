@@ -45,6 +45,37 @@ def seccion(nombre, w=2.5):
 def back(w=2): sh("input keyevent 4"); time.sleep(w)
 def start(): sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(8)
 def fresh(): sh(f"am force-stop {PKG}"); start()
+def mantener(label, **kw):
+    p = find(label, **kw)
+    note(f"mantener {label}: {p}")
+    if p: swipe(p[0], p[1], p[0], p[1], 900)
+    return p
+def escribir(campo, texto):
+    if click(campo, 1.5): sh(f"input text {texto}"); time.sleep(1.5)
+def crear_pin(boton):
+    """pantalla o diálogo para crear el PIN de la bóveda"""
+    campo = "New PIN (4 to 8 digits)" if find("New PIN (4 to 8 digits)") else "4 to 8 digits"
+    escribir(campo, "1234"); escribir("Repeat the PIN", "1234")
+    if find(boton) is None: back()
+    click(boton, 4)
+def abrir_boveda():
+    mantener("PRO GALLERY")
+    time.sleep(1.5)
+def entrar_boveda():
+    abrir_boveda()
+    if find("Create your vault PIN"): crear_pin("Create and enter")
+    else:
+        escribir("PIN", "1234")
+        if find("Unlock") is None: back()
+        click("Unlock", 3)
+def bajar(label, w=3):
+    """baja por una pantalla hasta ver el botón y lo toca"""
+    for _ in range(8):
+        p = find(label)
+        if p and p[1] < 2100: break
+        swipe(540, 1800, 540, 900, 500, 0.8)
+    return click(label, w)
+def archivo(ruta): return sh(f"ls {ruta} 2>/dev/null").split()
 def alive(tag):
     ok = PKG in sh("dumpsys window | grep mCurrentFocus")
     note(f"[{tag}] en primer plano: {ok}")
@@ -83,49 +114,87 @@ def t_foto():
     note(f"deslizar en foto: {a} -> {b}")
     click("More"); shot("03_mas"); back(); back(); alive("tras mas")
 
+def pagina(): return next((x.split("  ")[-1] for x in texts("  ·  ") if "/" in x), None)
+def tiempos(): return [x for x in texts(":") if re.fullmatch(r"\d+:\d\d", x)]
+
 def t_video():
-    fresh(); seccion("Videos"); shot("04_videos")
-    click("video_", 5, True); alive("abrir video"); shot("05_video_limpio")
+    fresh(); seccion("Videos", 6); shot("04_videos_estreno")
+    note(f"estreno: {texts('premiere ')} selector: {find('layout Stage') is not None}")
+    swipe(540, 1800, 540, 600, 400, 2); shot("04b_estantes"); swipe(540, 600, 540, 1900, 300, 2)
+    click("premiere ", 4, True); alive("abrir video"); shot("05_video_limpio")
     note(f"video sin barra al abrir: {find('Share') is None}")
-    tap(540, 700, 1.2); shot("06_video_controles")
-    note(f"controles al tocar: share={find('Share')} rotar={find('Rotate')}")
-    fresh(); seccion("Videos"); click("video_", 4, True)
-    a = None
-    tap(540, 700, 1); a = texts("/"); back(); click("video_", 4, True)
-    swipe(950, 700, 100, 700, 200, 3); tap(540, 700, 1); b = texts("/")
-    note(f"deslizar en video: {a[:1]} -> {b[:1]}")
-    during_swipe("07_brillo", 200, 1400, 200, 800)
-    during_swipe("08_volumen", 880, 1400, 880, 900)
-    tap(540, 500, 1)
-    if find("Rotate") is None: tap(540, 500, 1)
+    tap(540, 700, 1.0); shot("06_video_controles")
+    note(f"controles al tocar: share={find('Share')} rotar={find('Rotate')} siguiente={find('Next video')}")
+    # deslizar por el centro cambia de video
+    a = pagina() or (tap(540, 700, 1) or pagina())
+    tap(540, 700, 1)
+    swipe(950, 900, 100, 900, 200, 3); tap(540, 700, 1); b = pagina()
+    note(f"deslizar por el centro cambia de video: {a} -> {b}")
+    tap(540, 700, 1); swipe(100, 900, 950, 900, 200, 3)
+    # deslizar por abajo mueve el tiempo (video de 2:30)
+    tap(540, 700, 0.8); antes = tiempos(); tap(540, 700, 1)
+    during_swipe("07_adelantar", 150, 1680, 950, 1680, 4000)
+    tap(540, 700, 0.8); despues = tiempos()
+    note(f"deslizar abajo adelanta: {antes} -> {despues} pagina {pagina()}")
+    tap(540, 700, 1)
+    during_swipe("08_brillo", 200, 1200, 200, 700)
+    during_swipe("08b_volumen", 880, 1200, 880, 800)
+    tap(540, 700, 1)
+    if find("Rotate") is None: tap(540, 700, 1)
+    click("Save frame", 4); note(f"fotograma guardado: {archivo('/sdcard/Pictures/ProGallery/')}")
+    if find("Rotate") is None: tap(540, 700, 1)
     click("Rotate", 4); shot("09_horizontal"); tap(1100, 400, 1.2); shot("10_horizontal_controles")
     back(3); alive("volver de video")
     note(f"un atras sale del video: {find('Rotate') is None and find('Search') is not None}")
 
+def t_disenos():
+    fresh()
+    for n in ("Grid", "Mosaic", "List", "Cinema"): click("layout " + n, 3); shot("70_fotos_" + n)
+    seccion("Videos", 4)
+    for n in ("Posters", "Wide", "List", "Stage"): click("layout " + n, 4); shot("71_videos_" + n)
+    seccion("Albums", 3)
+    for n in ("Covers", "Circles", "List", "Cards"): click("layout " + n, 3); shot("72_albumes_" + n)
+    seccion("Favorites", 3); shot("73_favoritos")
+
 def t_albumes():
     fresh(); seccion("Albums"); shot("11_albumes")
+    note(f"albumes inteligentes: {texts('smart ')}")
+    click("smart All videos", 3); shot("11b_todos_videos"); back()
     click("View"); shot("12_albumes_vista"); click("3"); back(); shot("13_albumes_3")
     p = find("album Vacaciones"); note(f"album: {p}")
     if p: swipe(p[0], p[1], p[0], p[1], 900)
     shot("14_album_menu")
     n0 = total()
-    click("Hide folder in the vault"); click("Hide", 5)
+    click("Hide folder in the vault"); click("Hide", 3); shot("14b_crear_pin")
+    note(f"sin PIN no se oculta nada todavia: en boveda {len(ls(V))}")
+    crear_pin("Save"); time.sleep(3)
     note(f"ocultar carpeta: en boveda {len(ls(V))}, fotos {n0}->{total()}")
-    seccion("Vault", 3); shot("15_boveda")
-    click("foto_", 1, True); back()
-    hold(); click("Select all"); click("Restore", 6)
+    fresh(); abrir_boveda(); shot("15_boveda_pide_pin")
+    note(f"la boveda pide PIN: {find('Unlock') is not None}; fotos visibles sin PIN: {len(fotos_en_pantalla())}")
+    escribir("PIN", "9999"); click("Unlock", 2); note(f"PIN malo: {texts('Wrong')}")
+    escribir("PIN", "1234"); click("Unlock", 3)
+    note(f"PIN bueno: {len(fotos_en_pantalla())} fotos; barra de abajo oculta: {find('Favorites') is None}")
+    # salir de la app cierra la boveda
+    sh("input keyevent 3"); time.sleep(3); start(); shot("15b_al_volver")
+    note(f"al volver a la app se ve la galeria, no la boveda: {find('layout Cinema') is not None}")
+    entrar_boveda()
+    mantener("foto_", prefix=True); click("Select all"); click("Restore", 6)
     note(f"restaurar carpeta: en boveda {len(ls(V))}, fotos {total()} de {n0}")
 
 def t_boveda():
     fresh(); n0 = total()
-    seccion("Vault"); shot("16_boveda_vacia")
+    entrar_boveda(); shot("16_boveda_vacia")
     click("Add photos and videos"); shot("17_elegir")
     fotos = [(x, y) for t, d, x, y in nodes() if d.startswith("foto_")]
     for p in fotos[:2]: tap(*p, 1)
     shot("18_elegidas"); click("Hide 2", 5)
     note(f"agregar a boveda: en boveda {len(ls(V))}, fotos {n0}->{total()}")
-    shot("19_boveda_llena"); hold(); click("Select all"); click("Restore", 6)
+    hold(); click("Select all"); click("Restore", 6)
     note(f"restaurar: en boveda {len(ls(V))}, fotos {total()} de {n0}")
+    fresh(); click("Settings", 3)
+    for _ in range(5): swipe(540, 1900, 540, 500, 250, 0.8)
+    note(f"sin opcion de quitar PIN: {find('Remove PIN') is None}")
+    bajar("Change PIN", 2); shot("19_cambiar_pin"); note(f"cambiar pide el actual: {find('Current PIN') is not None}")
 
 def t_buscar():
     fresh(); click("Search"); shot("20_buscar")
@@ -133,7 +202,11 @@ def t_buscar():
     note(f"resultados: {texts('results')}")
     back(); back(); alive("tras buscar")
     if find("Search") is None: back()
-    click("Search"); shot("21b_otra_vez"); note(f"buscador limpio al volver: {not texts('vacaciones')}"); back()
+    click("Search"); shot("21b_otra_vez"); note(f"buscador limpio al volver: {not texts('vacaciones')}")
+    for c in ("Blue", "Red", "Orange"):
+        click("color " + c, 4); shot("21c_color_" + c); note(f"color {c}: {texts('results')}")
+        click("Clear color", 2)
+    back()
 
 def t_organizar():
     fresh(); n0 = total()
@@ -149,23 +222,21 @@ def t_organizar():
 
 def t_ajustes():
     fresh(); click("Settings"); shot("27_ajustes")
+    click("theme Champagne", 2); shot("27b_champana"); click("theme Cinema", 2)
     click("Español", 3); shot("28_ajustes_es"); back(); shot("29_inicio_es")
     click("Ajustes"); click("English", 3)
     for _ in range(5): swipe(540, 1900, 540, 300, 200, 0.5)
     time.sleep(1); shot("30_pie")
     note(f"pie: {texts('Atlas')} {texts('Version')}")
-    for _ in range(6): swipe(540, 500, 540, 2000, 200, 0.5)
-    click("See the biggest files", 3, has=True); shot("31_pesados")
+    bajar("Storage"); shot("31_pesados")
     click("Folders"); shot("32_carpetas_peso"); back(); back()
 
 def t_vistas():
-    fresh(); click("View"); shot("33_vista"); click("Mosaic"); back(); shot("34_mosaico")
-    click("View"); click("List"); back(); shot("35_lista")
-    click("View"); click("Grid"); back()
+    fresh(); click("View"); shot("33_vista"); back()
     click("foto_", 4, True); click("Edit", 5); alive("editor"); shot("36_editor"); back(); back(); alive("tras editor")
     swipe(900, 1700, 150, 1700, 200, 3); shot("37_deslizar_seccion")
-    note(f"deslizar cambia de seccion: {texts(' videos')}")
-    fresh(); click("View"); click("Cinema"); back(); shot("37b_cine")
+    note(f"deslizar cambia de seccion: {texts(' videos')} {find('layout Stage') is not None}")
+    fresh(); shot("37b_cine")
     for i in range(2): swipe(540, 1700, 540, 600, 400, 1)
     shot("37c_cine_abajo")
 
@@ -173,8 +244,7 @@ def t_papelera():
     fresh(); n0 = total()
     hold(); click("Delete", 5); note(f"eliminar: en papelera {len(ls(T))}, fotos {total()} de {n0}")
     click("Settings", 3)
-    for _ in range(3): swipe(540, 1900, 540, 400, 250, 0.8)
-    click("Trash", 4); shot("38_papelera")
+    bajar("Trash", 4); shot("38_papelera")
     hold(); click("Restore", 5); note(f"restaurar papelera: en papelera {len(ls(T))}, fotos {total()} de {n0}")
 
 def t_p30():
@@ -184,6 +254,8 @@ def t_p30():
     click("folder ", 3, True); shot("42_p30_carpeta"); back()
     seccion("Albums"); shot("43_p30_albumes")
     seccion("Favorites"); shot("44_p30_favoritos")
+    seccion("Videos", 4); shot("44b_p30_videos")
+    fresh(); click("Settings", 3); shot("44c_p30_ajustes"); back()
     sh("wm density reset")
     sh(f"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{PKG}"); time.sleep(5); shot("45_icono")
 
@@ -248,14 +320,110 @@ def t_ancho():
     os.system("ffmpeg -loglevel error -y -f lavfi -i testsrc=size=1280x720:rate=30:duration=30 -pix_fmt yuv420p video_ancho.mp4")
     adb("push", "video_ancho.mp4", "/sdcard/Pictures/Videos/video_ancho.mp4")
     sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Videos/video_ancho.mp4")
-    time.sleep(3); fresh(); seccion("Videos"); click("video_ancho", 4, True); shot("39_ancho_vertical")
+    time.sleep(3); fresh(); seccion("Videos", 4); click("video_ancho", 4, has=True); shot("39_ancho_vertical")
     tap(540, 500, 1)
     if find("Rotate") is None: tap(540, 500, 1)
     if find("Rotate") is None: tap(540, 500, 0.3)
     click("Rotate", 2); time.sleep(5); shot("40_ancho_horizontal")
     back(3); alive("tras video ancho")
 
-for test in [t_inicio, t_portada, t_foto, t_video, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_ancho, t_p30]:
+def abrir_mas(opcion, w=3):
+    click("foto_", 4, True); click("More", 2); return click(opcion, w)
+
+def t_tamano():
+    fresh(); abrir_mas("Resize"); shot("80_tamano")
+    p = find("Width")
+    if p:
+        tap(*p, 1); sh("input keyevent 123"); sh("input keyevent " + "67 " * 6); sh("input text 500"); time.sleep(2); shot("81_tamano_500")
+        click("Save copy", 8)
+    nuevos = sh("find /sdcard/Pictures -name '*_500x*'").split()
+    note(f"copia al tamaño pedido: {nuevos}")
+
+def t_fondo():
+    fresh(); abrir_mas("Wallpaper", 6); shot("82_fondo")
+    swipe(700, 1000, 300, 1000, 400, 1); shot("83_fondo_movido")
+    click("Both", 10)
+    note(f"fondo puesto, vuelve a la foto: {find('More') is not None or find('Share') is not None}")
+    sh("input keyevent 3"); time.sleep(4); shot("84_pantalla_inicio")
+    fresh(); seccion("Videos", 5); click("As wallpaper", 8); shot("85_video_fondo_vista")
+    note(f"vista previa de Android: {'LiveWallpaperPreview' in sh('dumpsys window | grep mCurrentFocus')}")
+    for n in ("Set wallpaper", "SET WALLPAPER", "Set Wallpaper"):
+        if find(n): click(n, 4); break
+    for n in ("Home screen", "HOME SCREEN", "Home screen and lock screen"):
+        if find(n): click(n, 4); break
+    sh("input keyevent 3"); time.sleep(5); shot("86_video_de_fondo")
+    note(f"video de fondo activo: {'VideoWallpaper' in sh('dumpsys wallpaper')}")
+
+def t_conectar():
+    import urllib.request, urllib.error, json, http.cookiejar
+    fresh(); click("Settings", 3); bajar("Connect to computer", 5); shot("87_conectar")
+    codigo = next((x for x in texts("") if re.fullmatch(r"\d{6}", x)), None)
+    note(f"direccion: {texts('http://')} codigo: {codigo}")
+    adb("forward", "tcp:8765", "tcp:8765")
+    base = "http://127.0.0.1:8765"
+    jar = http.cookiejar.CookieJar()
+    web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    try:
+        web.open(base + "/api/list", timeout=20); note("SIN CODIGO ENTRA (mal)")
+    except urllib.error.HTTPError as e: note(f"sin codigo: {e.code}")
+    web.open(base + "/login", b"code=000000" if codigo != "000000" else b"code=111111", timeout=20)
+    note(f"codigo malo no entra: {len(jar) == 0}")
+    web.open(base + "/login", f"code={codigo}".encode(), timeout=20)
+    lista = json.load(web.open(base + "/api/list", timeout=30))
+    note(f"lista: {len(lista)} archivos")
+    mini = web.open(base + "/api/thumb?id=" + lista[0]["id"], timeout=30).read()
+    r = web.open(urllib.request.Request(base + "/api/file?id=" + lista[0]["id"], headers={"Range": "bytes=0-99"}), timeout=30)
+    note(f"miniatura {len(mini)} bytes; parte del archivo: {r.status} {len(r.read())} bytes")
+    pagina_web = web.open(base + "/", timeout=20).read().decode()
+    os.system("ffmpeg -loglevel error -y -f lavfi -i testsrc=size=400x300 -frames:v 1 desde_pc.jpg")
+    web.open(urllib.request.Request(base + "/api/upload?name=desde_pc.jpg", data=open("desde_pc.jpg", "rb").read(), method="POST"), timeout=30)
+    time.sleep(3)
+    note(f"subida desde la computadora: {archivo('/sdcard/Pictures/ProGallery/PC/')}")
+    shot("88_recibido")
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1100, "height": 700})
+            pg.goto(base); pg.screenshot(path="shots/89_web_codigo.png")
+            pg.fill("input[name=code]", codigo); pg.click("button"); time.sleep(8); pg.screenshot(path="shots/90_web_galeria.png"); b.close()
+    except Exception as e: note(f"sin navegador para la captura web: {e!r}")
+    back(); time.sleep(1)
+    try:
+        urllib.request.urlopen(base + "/", timeout=5).read(); note("SIGUE ABIERTO al salir (mal)")
+    except Exception: note("al salir de la pantalla la conexion se cierra")
+
+def t_duplicados():
+    sh("cp /sdcard/Pictures/Camera/foto_1.jpg /sdcard/Pictures/Camera/copia_de_1.jpg")
+    sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Camera/copia_de_1.jpg")
+    time.sleep(3); n0 = total(); fresh(); time.sleep(8); click("Settings", 3); bajar("Duplicates and look-alikes", 8); shot("91_duplicados")
+    note(f"grupos: {texts('groups')} {texts('Identical')} {texts('Look alike')}")
+    click("Move ", 6, True); note(f"borrar copias sobrantes: fotos {n0}->{total()}")
+
+def t_renombrar():
+    fresh(); f = fotos_en_pantalla()[1:]
+    if len(f) < 2: return
+    swipe(f[0][1], f[0][2], f[0][1], f[0][2], 900); tap(f[1][1], f[1][2], 1)
+    click("Rename", 2); sh("input text viaje"); time.sleep(1.5); shot("92_renombrar"); click("Rename", 6, False)
+    if not sh("find /sdcard/Pictures -name 'viaje_*'").split():
+        p = [(x, y) for t, d, x, y in nodes() if t == "Rename"]
+        if p: tap(*p[-1], 6)
+    note(f"renombrar en bloque: {sh('find /sdcard/Pictures -name viaje_*').split()}")
+
+def t_barra():
+    # con muchas fotos aparece la barra lateral: no debe tapar el boton de ajustes
+    sh("mkdir -p /sdcard/Pictures/Muchas")
+    for i in range(70): sh(f"cp /sdcard/Pictures/Camera/foto_1.jpg /sdcard/Pictures/Muchas/m_{i}.jpg")
+    sh("cd /sdcard/Pictures/Muchas; for f in *.jpg; do am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$PWD/$f >/dev/null; done")
+    time.sleep(5); fresh(); click("layout Grid", 3)
+    swipe(540, 1700, 540, 600, 300, 1.5); shot("93_barra")
+    swipe(540, 500, 540, 2100, 100, 0.2); swipe(540, 500, 540, 2100, 100, 0.2)
+    p = find("Settings"); note(f"ajustes: {p}")
+    swipe(540, 1700, 540, 1500, 200, 0.2); swipe(540, 1500, 540, 1900, 100, 0.1)
+    if p: tap(*p, 3)
+    note(f"la rueda responde con la barra visible: {find('Theme') is not None}")
+    shot("94_ajustes_tras_deslizar")
+
+for test in [t_inicio, t_portada, t_foto, t_video, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
     note(f"=== {test.__name__}")
     try: test()
     except Exception as e: note(f"ERROR en la prueba {test.__name__}: {e!r}")

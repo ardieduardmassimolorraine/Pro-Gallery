@@ -29,3 +29,17 @@ for i, f in enumerate(files):
     os.utime(f, (now - age, now - age))
 for i, f in enumerate(sorted(glob.glob("media/Videos/*.mp4"))):
     os.utime(f, (now - 2 * 86400 - i * 60,) * 2)
+
+# videos de ejemplo con las mismas fotos (acercándose despacio), para que la sección de videos se vea real
+import subprocess, shutil
+if src:
+    os.makedirs("media/Videos", exist_ok=True)
+    plan = [("Videos/video_1.mp4", 0, 150, 8), ("Videos/video_2.mp4", 2, 9, 24), ("Videos/video_3.mp4", 5, 12, 24),
+            ("Camera/video_4.mp4", 6, 7, 24), ("Camera/video_5.mp4", 4, 10, 24)]
+    for i, (name, pic, secs, fps) in enumerate(plan):
+        f = "media/" + name
+        zoom = f"scale=1440:2560:force_original_aspect_ratio=increase,crop=1440:2560,zoompan=z='1+0.25*on/{secs*fps}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=720x1280:fps={fps}"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-loop", "1", "-framerate", str(fps), "-i", src[pic % len(src)],
+                        "-f", "lavfi", "-i", "sine=frequency=300", "-t", str(secs), "-vf", zoom, "-c:v", "libx264", "-preset", "veryfast",
+                        "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", f], check=True)
+        os.utime(f, (now - 2 * 86400 - i * 60,) * 2)
