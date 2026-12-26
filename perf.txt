@@ -1,0 +1,15 @@
+archivos indexados: 5000
+Row: 0 _id=11
+Row: 1 _id=12
+5025 nombres en Pictures
+abrir app: peor congelamiento 36 cuadros, total 36
+abrir buscador (1): peor congelamiento 0 cuadros, total 0
+escribir en el buscador (1): peor congelamiento 0 cuadros, total 0
+abrir buscador (2): peor congelamiento 0 cuadros, total 0
+escribir en el buscador (2): peor congelamiento 0 cuadros, total 0
+ir a álbumes: peor congelamiento 0 cuadros, total 0
+deslizar álbumes: peor congelamiento 0 cuadros, total 0
+volver a galería: peor congelamiento 0 cuadros, total 0
+deslizar galería: peor congelamiento 0 cuadros, total 0
+no se encontró el botón
+abrir ajustes: peor congelamiento 0 cuadros, total 0
