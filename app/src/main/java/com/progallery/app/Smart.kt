@@ -114,7 +114,7 @@ object ImageIndex {
         job?.cancel()
         job = scope.launch {
             load(app)
-            val pending = all.sortedByDescending { it.date }.filter { key(it) !in traits }
+            val pending = all.sortedByDescending { it.date }.filter { !traits.containsKey(key(it)) }
             done = all.size - pending.size
             val buffer = StringBuilder()
             for (m in pending) {
