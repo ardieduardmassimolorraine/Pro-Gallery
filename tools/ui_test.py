@@ -403,14 +403,15 @@ def t_conectar():
     except Exception: note("al salir de la pantalla la conexion se cierra")
 
 def t_duplicados():
-    sh("cp /sdcard/Pictures/Camera/foto_1.jpg /sdcard/Pictures/Camera/copia_de_1.jpg")
+    sh("cp /sdcard/Pictures/Screenshots/foto_8.jpg /sdcard/Pictures/Camera/copia_de_1.jpg")
     sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Camera/copia_de_1.jpg")
     time.sleep(3); n0 = total(); fresh(); time.sleep(8); click("Settings", 3); bajar("Duplicates and look-alikes", 8); shot("91_duplicados")
     note(f"grupos: {texts('groups')} {texts('Identical')} {texts('Look alike')}")
     click("Move ", 6, True); note(f"borrar copias sobrantes: fotos {n0}->{total()}")
 
 def t_renombrar():
-    fresh(); f = fotos_en_pantalla()[1:]
+    fresh(); swipe(540, 1600, 540, 900, 700, 2)
+    f = [p for p in fotos_en_pantalla() if 300 < p[2] < 1500]
     if len(f) < 2: return
     swipe(f[0][1], f[0][2], f[0][1], f[0][2], 900); tap(f[1][1], f[1][2], 1)
     click("Rename", 2)
@@ -429,7 +430,7 @@ def t_barra():
     sh("cd /sdcard/Pictures/Muchas; for f in *.jpg; do am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$PWD/$f >/dev/null; done")
     time.sleep(5); fresh(); click("layout Grid", 3)
     swipe(540, 1700, 540, 600, 300, 1.5); shot("93_barra")
-    swipe(540, 500, 540, 2100, 100, 0.2); swipe(540, 500, 540, 2100, 100, 0.2)
+    swipe(540, 700, 540, 2000, 300, 1); swipe(540, 700, 540, 2000, 300, 1)
     time.sleep(3); p = find("Settings"); note(f"ajustes: {p}")
     swipe(540, 1700, 540, 1500, 200, 0.2); swipe(540, 1500, 540, 1900, 100, 0.1)
     if p: tap(*p, 3)
@@ -437,6 +438,8 @@ def t_barra():
     shot("94_ajustes_tras_deslizar")
 
 for test in [t_inicio, t_portada, t_foto, t_video, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
+    # para repetir solo algunas pruebas: tools/solo.txt con sus nombres
+    if os.path.exists("tools/solo.txt") and test.__name__ not in open("tools/solo.txt").read().split(): continue
     note(f"=== {test.__name__}")
     try: test()
     except Exception as e: note(f"ERROR en la prueba {test.__name__}: {e!r}")

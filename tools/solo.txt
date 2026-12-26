@@ -1,0 +1,1 @@
+t_inicio t_editor t_tamano t_renombrar t_duplicados t_barra

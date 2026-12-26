@@ -73,10 +73,23 @@ fun traitsOf(bmp: Bitmap): Traits {
     val small = Bitmap.createScaledBitmap(bmp, 24, 24, true)
     val count = IntArray(SWATCHES.size)
     for (x in 0 until 24) for (y in 0 until 24) count[bucketOf(small.getPixel(x, y))]++
-    val tiny = Bitmap.createScaledBitmap(bmp, 9, 8, true)
+    // huella: brillo promedio de 9 x 8 zonas; las diferencias mínimas (fondos lisos) no cuentan,
+    // así una copia achicada o recomprimida da la misma huella
+    val w = bmp.width
+    val h = bmp.height
+    val pixels = IntArray(w * h)
+    bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+    val sum = LongArray(72)
+    val n = IntArray(72)
+    for (y in 0 until h) for (x in 0 until w) {
+        val p = pixels[y * w + x]
+        val cell = (y * 8 / h) * 9 + x * 9 / w
+        sum[cell] += (Color.red(p) * 3 + Color.green(p) * 6 + Color.blue(p)).toLong()
+        n[cell]++
+    }
+    fun gray(x: Int, y: Int) = sum[y * 9 + x] / n[y * 9 + x].coerceAtLeast(1)
     var hash = 0L
-    fun gray(p: Int) = Color.red(p) * 3 + Color.green(p) * 6 + Color.blue(p)
-    for (y in 0 until 8) for (x in 0 until 8) hash = (hash shl 1) or (if (gray(tiny.getPixel(x, y)) > gray(tiny.getPixel(x + 1, y))) 1L else 0L)
+    for (y in 0 until 8) for (x in 0 until 8) hash = (hash shl 1) or (if (gray(x, y) - gray(x + 1, y) > 20) 1L else 0L)
     return Traits(IntArray(count.size) { count[it] * 100 / (24 * 24) }, hash)
 }
 
