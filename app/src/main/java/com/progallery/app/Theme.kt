@@ -55,6 +55,8 @@ fun GalleryTheme(index: Int, content: @Composable () -> Unit) {
         surface = t.bg,
         onSurface = Color(0xFFF5F5F7),
         surfaceVariant = t.surface,
+        // sin esto los diálogos se tiñen del color de acento (quedaban rojizos)
+        surfaceTint = Color(0xFF8A8A92),
         onSurfaceVariant = Color(0xFFA6A6AD),
         surfaceContainer = t.surface,
         surfaceContainerHigh = lerp(t.surface, Color.White, 0.04f),

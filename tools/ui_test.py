@@ -163,7 +163,7 @@ def t_vistas():
     click("View"); click("List"); back(); shot("35_lista")
     click("View"); click("Grid"); back()
     click("foto_", 4, True); click("Edit", 5); alive("editor"); shot("36_editor"); back(); back(); alive("tras editor")
-    swipe(900, 1200, 150, 1200, 200, 3); shot("37_deslizar_seccion")
+    swipe(900, 1700, 150, 1700, 200, 3); shot("37_deslizar_seccion")
     note(f"deslizar cambia de seccion: {texts(' videos')}")
     fresh(); click("View"); click("Cinema"); back(); shot("37b_cine")
     for i in range(2): swipe(540, 1700, 540, 600, 400, 1)
@@ -205,12 +205,17 @@ def t_portada():
 def t_seleccion():
     fresh(); f = fotos_en_pantalla()[1:]
     note(f"fotos visibles: {[d for d, x, y in f]}")
-    a, b = f[0], f[min(4, len(f) - 1)]
+    arriba = [p for p in f if p[2] < 1700]
+    a, b = arriba[0], arriba[-1]
     # mantener y arrastrar el dedo por varias fotos
     sh(f"input draganddrop {a[1]} {a[2]} {b[1]} {b[2]} 2500"); time.sleep(3); shot("55_arrastrando")
     note(f"seleccion arrastrando de {a[0]} a {b[0]}: {texts('selected')}")
     # ya eligiendo, deslizar de lado sobre elegidas las desmarca
-    swipe(a[1], a[2], a[1] + 420, a[2], 500, 2); shot("56_desmarcar")
+    time.sleep(1)
+    v = [p for p in fotos_en_pantalla() if 500 < p[2] < 1500]
+    note(f"elegidas a la vista: {v}")
+    if v:
+        swipe(v[0][1], v[0][2], v[0][1] + 420 if v[0][1] < 540 else v[0][1] - 420, v[0][2], 500, 2); shot("56_desmarcar")
     note(f"tras deslizar de lado: {texts('selected')}")
     click("Cancel")
     fresh(); f = fotos_en_pantalla()[1:]
@@ -243,6 +248,7 @@ def t_ancho():
     time.sleep(3); fresh(); seccion("Videos"); click("video_ancho", 4, True); shot("39_ancho_vertical")
     tap(540, 500, 1)
     if find("Rotate") is None: tap(540, 500, 1)
+    if find("Rotate") is None: tap(540, 500, 0.3)
     click("Rotate", 2); time.sleep(5); shot("40_ancho_horizontal")
     back(3); alive("tras video ancho")
 

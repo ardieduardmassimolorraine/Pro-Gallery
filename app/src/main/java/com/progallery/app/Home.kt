@@ -104,16 +104,16 @@ fun HomeScreen(vm: GalleryVM) {
                 val info = when (tab) {
                     2 -> "${vm.albums.size} " + tr("folders", "carpetas")
                     4 -> tr("Private and hidden", "Privado y oculto")
-                    else -> if (videos == shown.size) "$videos videos" else "${shown.size - videos} " + tr("photos", "fotos") + " · $videos videos"
+                    else -> if (shown.isEmpty()) countLabel(0) else if (videos == shown.size) "$videos videos" else "${shown.size - videos} " + tr("photos", "fotos") + " · $videos videos"
                 }
                 Header(if (tab == 0) "Pro Gallery" else tabName(tab), info, brand = tab == 0) {
                     CircleBtn(Icons.Default.Search, tr("Search", "Buscar")) { vm.push(Screen.Search()) }
+                    if (tab < 2 && shown.isNotEmpty()) CircleBtn(Icons.Default.AutoAwesomeMotion, tr("Organize", "Organizar")) { vm.push(Screen.Organize(shown)) }
                     if (tab == 4) {
                         if (!locked) CircleBtn(Icons.Default.Add, tr("Add to vault", "Agregar a la bóveda")) { vm.push(Screen.VaultPick()) }
                     } else {
                         CircleBtn(Icons.Default.DashboardCustomize, tr("View", "Vista")) { options = true }
                     }
-                    if (tab < 2 && shown.isNotEmpty()) CircleBtn(Icons.Default.AutoAwesomeMotion, tr("Organize", "Organizar")) { vm.push(Screen.Organize(shown)) }
                     CircleBtn(Icons.Default.Settings, tr("Settings", "Ajustes")) { vm.push(Screen.Settings) }
                 }
             }
@@ -158,8 +158,8 @@ fun HomeScreen(vm: GalleryVM) {
         if (hero) {
             // sombra bajo la hora y la batería, y la barra de selección encima de la portada
             Box(
-                Modifier.fillMaxWidth().height(with(LocalDensity.current) { topInset.toDp() } + 10.dp)
-                    .background(Brush.verticalGradient(listOf(Color(0xB0000000), Color.Transparent)))
+                Modifier.fillMaxWidth().height(with(LocalDensity.current) { topInset.toDp() } + 18.dp)
+                    .background(Brush.verticalGradient(0f to Color(0xF2000000), 0.55f to Color(0xD0000000), 1f to Color.Transparent))
             )
             if (sel.active) Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
                 SelectionHeader(sel, shown)

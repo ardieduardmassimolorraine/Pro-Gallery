@@ -431,9 +431,11 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
     private val autoScroll = object : Runnable {
         override fun run() {
             if (dragAnchor < 0) return
+            // solo avanza si el dedo va hacia ese borde: pasar de lado cerca del borde no mueve la lista
             if (dragMoved) {
-                val bottom = maxOf(dp(90f), list.paddingBottom + dp(10f))
-                val dy = if (lastY > list.height - bottom) dp(12f) else if (lastY < dp(80f) + topInset) -dp(12f) else 0
+                val down = lastY > list.height - dp(140f) && lastY - pressY > dp(28f)
+                val up = lastY < dp(96f) + topInset && pressY - lastY > dp(28f)
+                val dy = if (down) dp(10f) else if (up) -dp(10f) else 0
                 if (dy != 0) { list.scrollBy(0, dy); extendSelection(lastX, lastY) }
             }
             list.postOnAnimation(this)
