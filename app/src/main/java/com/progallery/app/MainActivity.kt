@@ -107,8 +107,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // la bóveda se vuelve a bloquear al salir de la app (no al entrar en mini pantalla)
-        if (!isInPictureInPictureMode) vm.vaultUnlocked = false
+        // la bóveda se cierra del todo al salir de la app o apagar la pantalla
+        vm.lockVault()
     }
 
     override fun onUserLeaveHint() {

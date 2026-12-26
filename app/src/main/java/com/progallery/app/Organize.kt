@@ -317,7 +317,7 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
         ) {
             item {
                 Folder(tr("New", "Nueva"), false, false, { creating = true }, {}) {
-                    Box(Modifier.fillMaxSize().background(Accent), contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, null, tint = Color.White) }
+                    Box(Modifier.fillMaxSize().background(Accent), contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onPrimary) }
                 }
             }
             items(extra.filter { e -> albums.none { it.dir == e } }, key = { "n:$it" }) { d ->
@@ -431,7 +431,7 @@ private fun Folder(
             if (pinned) Box(
                 Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.PushPin, tr("Pinned", "Fijado"), Modifier.size(13.dp), tint = Color.White) }
+            ) { Icon(Icons.Default.PushPin, tr("Pinned", "Fijado"), Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onPrimary) }
         }
         Text(name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
     }

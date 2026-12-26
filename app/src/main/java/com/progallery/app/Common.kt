@@ -182,7 +182,7 @@ fun AlbumPickerDialog(vm: GalleryVM, title: String, onDismiss: () -> Unit, onPic
             item {
                 Column(Modifier.clickable { creating = true }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Accent), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Add, null, Modifier.size(34.dp), tint = Color.White)
+                        Icon(Icons.Default.Add, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.onPrimary)
                     }
                     Text(tr("New folder", "Nueva carpeta"), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
                 }

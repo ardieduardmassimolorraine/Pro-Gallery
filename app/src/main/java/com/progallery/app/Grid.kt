@@ -28,6 +28,9 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -53,6 +56,8 @@ const val HERO_SEARCH = 0
 const val HERO_ORGANIZE = 1
 const val HERO_VIEW = 2
 const val HERO_SETTINGS = 3
+/** mantener presionado el título: la bóveda */
+const val HERO_VAULT = 4
 
 /** Aspecto de la cuadrícula elegido en Ajustes. */
 data class GridLook(val corner: Int = 1, val gap: Int = 1, val animations: Boolean = true, val sizes: Boolean = false)
@@ -64,6 +69,8 @@ private sealed class Entry {
     /** una foto grande (2×2) y las pequeñas que la acompañan: from = la grande */
     class Feature(val from: Int, val count: Int, val bigRight: Boolean) : Entry()
     class Hero(val title: String, val subtitle: String) : Entry()
+    /** el selector de diseño */
+    object Top : Entry()
 }
 
 /** Formatos de fecha reutilizados: crear uno por día congelaba las galerías grandes. */
@@ -98,6 +105,9 @@ private class DayTitles {
 }
 
 private fun View.dp(v: Float): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+/** sobre un color claro las letras van oscuras */
+fun inkOn(color: Int): Int = if (Color.luminance(color) > 0.4f) Color.BLACK else Color.WHITE
 
 private fun View.round(radius: Int) {
     outlineProvider = object : ViewOutlineProvider() {
@@ -145,19 +155,20 @@ private open class ThumbCell(ctx: Context) : FrameLayout(ctx) {
         addView(check, LayoutParams(dp(24f), dp(24f), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(6f), dp(6f), 0) })
     }
 
-    fun bind(m: Media, favorite: Boolean, big: Boolean = false, showSize: Boolean = false, px: Int = THUMB) {
+    fun bind(m: Media, favorite: Boolean, big: Boolean = false, showSize: Boolean = false, px: Int = THUMB, tall: Boolean = false) {
         contentDescription = m.name
         badge.visibility = if (!big && (m.isVideo || showSize)) View.VISIBLE else View.GONE
         if (showSize) badge.text = (if (m.isVideo) "▶ " else "") + fmtSize(m.size)
         else if (m.isVideo) badge.text = "▶ " + if (m.duration > 0) fmtDuration(m.duration) else "video"
         heart.visibility = if (favorite && !big) View.VISIBLE else View.GONE
-        if (big) image.loadThumb(m, 512, 384) else image.loadThumb(m, px, px)
+        if (tall) image.loadThumb(m, 360, 522) else if (big) image.loadThumb(m, 512, 384) else image.loadThumb(m, px, px)
     }
 
     fun select(selecting: Boolean, selected: Boolean, accent: Int) {
         veil.visibility = if (selected) View.VISIBLE else View.GONE
         check.visibility = if (selecting) View.VISIBLE else View.GONE
         check.text = if (selected) "✓" else ""
+        check.setTextColor(inkOn(accent))
         check.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(if (selected) accent else 0x55000000)
@@ -196,9 +207,9 @@ private class BigCell(ctx: Context) : FrameLayout(ctx) {
     }
 
     fun bind(m: Media, favorite: Boolean, columns: Int, accent: Int) {
-        thumb.ratio = if (columns == 1) 0.5625f else 0.75f
+        thumb.ratio = if (columns == 1) 0.5625f else 1.45f
         thumb.corner(0)
-        thumb.bind(m, favorite, big = true)
+        thumb.bind(m, favorite, big = true, tall = columns > 1)
         contentDescription = m.name
         title.text = m.name
         title.visibility = if (columns < 3) View.VISIBLE else View.GONE
@@ -320,6 +331,8 @@ private class HeroCell(ctx: Context, onAction: (Int) -> Unit) : FrameLayout(ctx)
             gravity = Gravity.CENTER_VERTICAL
             setAutoSizeTextTypeUniformWithConfiguration(10, 19, 1, TypedValue.COMPLEX_UNIT_SP)
         }
+        // la entrada a la bóveda, a la vista de nadie
+        brand.setOnLongClickListener { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onAction(HERO_VAULT); true }
         top.addView(brand, LinearLayout.LayoutParams(0, dp(30f), 1f))
         listOf(
             Triple(R.drawable.ic_search, tr("Search", "Buscar"), HERO_SEARCH),
@@ -360,7 +373,7 @@ private class HeroCell(ctx: Context, onAction: (Int) -> Unit) : FrameLayout(ctx)
         sub.text = detail
         contentDescription = m.name
         play.visibility = if (m.isVideo) View.VISIBLE else View.GONE
-        Glide.with(image).load(m.uri)
+        Glide.with(image).load(modelOf(m))
             .override(1080, 1188)
             .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
             .signature(ObjectKey("${m.path}:${m.size}:${m.date}"))
@@ -372,6 +385,7 @@ private class HeroCell(ctx: Context, onAction: (Int) -> Unit) : FrameLayout(ctx)
         veil.visibility = if (selected) View.VISIBLE else View.GONE
         check.visibility = if (selecting) View.VISIBLE else View.GONE
         check.text = if (selected) "✓" else ""
+        check.setTextColor(inkOn(accent))
         check.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(if (selected) accent else 0x55000000)
@@ -417,6 +431,16 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
     private var hero = false
     private var topInset = 0
     private var pinned: Set<String> = emptySet()
+    private var hasTop = false
+    private val topContent = mutableStateOf<(@Composable () -> Unit)?>(null)
+
+    // se compara con una copia corriente: leer el estado aquí haría que la pantalla se redibujara sin fin
+    private var topRef: (@Composable () -> Unit)? = null
+    fun setTop(content: (@Composable () -> Unit)?) {
+        if (content === topRef) return
+        topRef = content
+        topContent.value = content
+    }
 
     // selección arrastrando: se guarda el número de la foto donde empezó
     private var dragAnchor = -1
@@ -474,6 +498,7 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
             is Entry.Header -> 0
             is Entry.Feature -> 5
             is Entry.Hero -> 6
+            is Entry.Top -> 7
             is Entry.Item -> when (mode) { MODE_LIST -> 2; MODE_BIG -> 4; else -> 1 }
         }
 
@@ -489,6 +514,7 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
                 4 -> BigCell(context)
                 5 -> FeatureCell(context)
                 6 -> HeroCell(context) { onHero(it) }
+                7 -> ComposeView(context).apply { setContent { topContent.value?.invoke() } }
                 else -> foldersView()
             }
             if (type != 3) v.layoutParams = RecyclerView.LayoutParams(-1, -2)
@@ -527,6 +553,7 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
             when (e) {
                 is Entry.Header -> (h.itemView as TextView).text = e.title
                 is Entry.Folders -> bindFolders(h.itemView as RecyclerView, e.list)
+                is Entry.Top -> {}
                 is Entry.Hero -> {
                     val cell = h.itemView as HeroCell
                     val m = media[0]
@@ -662,11 +689,36 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
             override fun onRequestDisallowInterceptTouchEvent(disallow: Boolean) {}
         })
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) = scroller.wake()
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                scroller.wake()
+                preload(dy >= 0)
+            }
         })
         addView(list, LayoutParams(-1, -1))
         addView(scroller, LayoutParams(dp(34f), -1, Gravity.END))
     }
+
+    private var preloadedFrom = -1
+
+    /** Pide por adelantado las miniaturas que vienen, para que al llegar ya estén. */
+    private fun preload(down: Boolean) {
+        if (mode == MODE_BIG || media.isEmpty()) return
+        val pos = if (down) lastVisible() else firstVisible()
+        val entry = entries.getOrNull(pos) ?: return
+        val index = when (entry) { is Entry.Item -> entry.index; is Entry.Feature -> entry.from; is Entry.Header -> entry.from; else -> return }
+        val bucket = index / 12
+        if (bucket == preloadedFrom) return
+        preloadedFrom = bucket
+        val range = if (down) (index + 1)..minOf(index + 30, media.size - 1) else maxOf(index - 30, 0) until index
+        val rm = Glide.with(this)
+        for (i in range) thumbRequest(rm, media[i], THUMB, THUMB).preload(THUMB, THUMB)
+    }
+
+    private fun lastVisible(): Int = when (val l = list.layoutManager) {
+        is LinearLayoutManager -> l.findLastVisibleItemPosition()
+        is StaggeredGridLayoutManager -> l.findLastVisibleItemPositions(null).maxOrNull() ?: 0
+        else -> 0
+    }.coerceAtLeast(0)
 
     /** número de la foto que está bajo el dedo, o -1 */
     private fun indexUnder(x: Float, y: Float): Int {
@@ -791,8 +843,9 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
         newSelected: Set<String>, newFavorites: Set<String>, newFolders: List<Album>, newLook: GridLook,
         newPinned: Set<String> = emptySet(), newHero: Boolean = false, newInset: Int = 0
     ) {
+        val newTop = topRef != null
         val sameFolders = newFolders.size == folders.size && newFolders.indices.all { newFolders[it].dir == folders[it].dir }
-        val rebuild = newMedia !== media || newHeaders != headers || !sameFolders || newMode != mode || newHero != hero ||
+        val rebuild = newMedia !== media || newHeaders != headers || !sameFolders || newMode != mode || newHero != hero || newTop != hasTop ||
             (newMode == MODE_CINE && newColumns != columns)
         val relayout = newMode != mode || newColumns != columns
         val restyle = newFavorites != favorites || newLook != look || newPinned != pinned || newInset != topInset
@@ -803,7 +856,7 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
         media = newMedia; headers = newHeaders; folders = newFolders
         selected = newSelected; favorites = newFavorites; look = newLook
         pinned = newPinned; hero = newHero; topInset = newInset
-        mode = newMode; columns = newColumns
+        mode = newMode; columns = newColumns; hasTop = newTop
         if (rebuild) entries = build()
         if (relayout) applyLayout(if (keepIndex > 0) positionOf(keepIndex) else 0)
         if (rebuild || relayout || restyle) { list.invalidateItemDecorations(); adapter.notifyDataSetChanged() }
@@ -854,6 +907,7 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
             val (title, sub) = titles.hero(cal, count)
             out.add(Entry.Hero(title, sub))
         }
+        if (hasTop) out.add(Entry.Top)
         if (folders.isNotEmpty()) out.add(Entry.Folders(folders))
 
         var bigRight = false
@@ -928,12 +982,15 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
             invalidate()
         }
 
-        private fun showing() = media.size > 60 && (dragging || System.currentTimeMillis() < visibleUntil)
+        // empieza debajo de los botones de la portada: antes les robaba el toque
+        private fun trackTop() = (topInset + dp(72f)).toFloat()
+
+        private fun showing() = media.size > 60 && (dragging || System.currentTimeMillis() < visibleUntil) && !(hero && firstVisible() == 0)
 
         private fun thumbTop(): Float {
             val total = (list.computeVerticalScrollRange() - list.computeVerticalScrollExtent()).coerceAtLeast(1)
             val frac = (list.computeVerticalScrollOffset().toFloat() / total).coerceIn(0f, 1f)
-            return dp(6f) + frac * (height - list.paddingBottom - dp(64f))
+            return trackTop() + frac * (height - list.paddingBottom - dp(64f) - trackTop())
         }
 
         override fun onDraw(c: Canvas) {
@@ -948,12 +1005,12 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     val t = thumbTop()
-                    if (!showing() || e.y < t - dp(20f) || e.y > t + dp(76f)) return false
+                    if (!showing() || e.y < t - dp(8f) || e.y > t + dp(64f)) return false
                     dragging = true
                     parent.requestDisallowInterceptTouchEvent(true)
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val f = (e.y / (height - list.paddingBottom)).coerceIn(0f, 1f)
+                    val f = ((e.y - trackTop()) / (height - list.paddingBottom - trackTop())).coerceIn(0f, 1f)
                     val pos = (f * (entries.size - 1)).toInt()
                     when (val l = list.layoutManager) {
                         is LinearLayoutManager -> l.scrollToPositionWithOffset(pos, 0)

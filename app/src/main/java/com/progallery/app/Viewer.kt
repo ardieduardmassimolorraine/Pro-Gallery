@@ -87,6 +87,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -133,6 +136,8 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         Box(Modifier.fillMaxSize().background(Color.Black))
         return
     }
+
+    if (store == 1) SecureWindow()
 
     val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, list.size - 1)) { list.size }
     var photoChrome by remember { mutableStateOf(true) }
@@ -193,7 +198,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
     DisposableEffect(controller) {
         val c = controller
         val l = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { vm.pipEligible = isPlaying }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { vm.pipEligible = isPlaying && store != 1 }
         }
         c?.addListener(l)
         onDispose { c?.removeListener(l) }
@@ -224,9 +229,10 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
     }
 
     var slideshow by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(slideshow, pager.currentPage) {
         if (slideshow) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(vm.slideSeconds * 1000L)
             if (pager.currentPage < list.size - 1) pager.animateScrollToPage(pager.currentPage + 1) else slideshow = false
         }
     }
@@ -262,17 +268,15 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         Act(Icons.Default.MoreHoriz, tr("More", "Más")) { more = true }
     )
     val extras: List<Act> = buildList {
-        if (!m.isVideo) add(Act(Icons.Default.Wallpaper, tr("Wallpaper", "Fondo")) { dialog = "wall" })
+        add(Act(Icons.Default.Wallpaper, tr("Wallpaper", "Fondo")) { if (m.isVideo) setVideoWallpaper(vm, m) else vm.push(Screen.Wallpaper(m)) })
         add(Act(Icons.Default.Folder, tr("Sort into", "Guardar en")) { panel = true })
         add(Act(Icons.Default.VisibilityOff, tr("Hide", "Ocultar")) { vm.hide(listOf(m)) { n -> if (n > 0) list.remove(m) } })
-        add(Act(Icons.Default.Slideshow, tr("Slideshow", "Presentación")) { slideshow = true; photoChrome = false; videoChrome = false })
+        add(Act(Icons.Default.Slideshow, tr("Slideshow", "Presentación")) { dialog = "slides" })
         add(Act(Icons.Default.DriveFileMove, tr("Move to", "Mover a")) { dialog = "move" })
         add(Act(Icons.Default.ContentCopy, tr("Copy to", "Copiar a")) { dialog = "copy" })
         add(Act(Icons.Default.Save, tr("Duplicate", "Duplicar")) { vm.saveCopy(m) })
-        if (!m.isVideo) {
-            add(Act(Icons.Default.PhotoSizeSelectLarge, tr("Resize", "Tamaño")) { dialog = "resize" })
-            add(Act(Icons.Default.PushPin, tr("Set as", "Establecer")) { openExternal(ctx, m, Intent.ACTION_ATTACH_DATA, tr("Set as", "Establecer como")) })
-        }
+        if (!m.isVideo) add(Act(Icons.Default.PhotoSizeSelectLarge, tr("Resize", "Tamaño")) { dialog = "resize" })
+        add(Act(Icons.Default.PhotoAlbum, tr("Use as cover", "De portada")) { vm.setCover(m.dir, m.path) })
         add(Act(Icons.Default.OpenInNew, tr("Open with", "Abrir con")) { openExternal(ctx, m, Intent.ACTION_VIEW, tr("Open with", "Abrir con")) })
         add(Act(Icons.Default.DriveFileRenameOutline, tr("Rename", "Renombrar")) { dialog = "rename" })
         add(Act(Icons.Default.Info, tr("Details", "Detalles")) { dialog = "info" })
@@ -335,7 +339,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                             if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         interaction++
                     }) { Icon(Icons.Default.ScreenRotation, tr("Rotate", "Girar"), tint = Color.White) }
-                    IconButton(onClick = { (activity as? MainActivity)?.enterPip() }) {
+                    if (store != 1) IconButton(onClick = { (activity as? MainActivity)?.enterPip() }) {
                         Icon(Icons.Default.PictureInPictureAlt, tr("Mini player", "Mini pantalla"), tint = Color.White)
                     }
                 }
@@ -364,7 +368,11 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                 if (m.isVideo) {
                     SeekBar(controller, playback) { interaction++ }
                     val tools: @Composable () -> Unit = {
-                        VideoTools(controller, playback, fill, { fill = !fill }, { locked = true; videoChrome = false }) { interaction++ }
+                        VideoTools(
+                            controller, playback, fill, { fill = !fill }, { locked = true; videoChrome = false },
+                            onStep = { d -> scope.launch { pager.animateScrollToPage((pager.currentPage + d).coerceIn(0, list.size - 1)); videoChrome = true } },
+                            onFrame = { vm.grabFrame(m, playback.position) }
+                        ) { interaction++ }
                     }
                     if (landscape) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                         tools()
@@ -438,47 +446,25 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
             dialog = ""
             vm.copy(listOf(m), dir)
         }
-        "resize" -> AlertDialog(
+        "resize" -> ResizeDialog(m, { dialog = "" }) { w, h -> dialog = ""; vm.resize(m, w, h) }
+        "slides" -> AlertDialog(
             onDismissRequest = { dialog = "" },
-            title = { Text(tr("Resize", "Cambiar tamaño")) },
+            title = { Text(tr("Slideshow", "Presentación")) },
             text = {
                 Column {
-                    Text(tr("A copy is saved; the original is not touched.", "Se guarda una copia; el original no se toca."), fontSize = 13.sp)
-                    listOf(75, 50, 25).forEach { p ->
-                        TextButton(onClick = { dialog = ""; vm.resize(m, p) }) { Text("$p% " + tr("of the original size", "del tamaño original")) }
-                    }
+                    Text(tr("Seconds per photo", "Segundos por foto"), fontSize = 13.sp)
+                    Segments(
+                        listOf(2, 3, 5, 8).map { LayoutOption(it, "$it s", "$it s", null) }, vm.slideSeconds,
+                        { vm.updateSlideSeconds(it) }, Modifier.padding(top = 10.dp)
+                    )
                 }
             },
-            confirmButton = {},
+            confirmButton = {
+                TextButton(onClick = { dialog = ""; slideshow = true; photoChrome = false; videoChrome = false }) { Text(tr("Start", "Empezar")) }
+            },
             dismissButton = { TextButton(onClick = { dialog = "" }) { Text(tr("Cancel", "Cancelar")) } }
         )
-        "wall" -> AlertDialog(
-            onDismissRequest = { dialog = "" },
-            title = { Text(tr("Set as wallpaper", "Poner como fondo")) },
-            text = {
-                Column {
-                    TextButton(onClick = { dialog = ""; vm.wallpaper(m, WallpaperManager.FLAG_SYSTEM) }) { Text(tr("Home screen", "Pantalla de inicio")) }
-                    TextButton(onClick = { dialog = ""; vm.wallpaper(m, WallpaperManager.FLAG_LOCK) }) { Text(tr("Lock screen", "Pantalla de bloqueo")) }
-                    TextButton(onClick = { dialog = ""; vm.wallpaper(m, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK) }) { Text(tr("Both", "Ambas")) }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { dialog = "" }) { Text(tr("Cancel", "Cancelar")) } }
-        )
-        "info" -> AlertDialog(
-            onDismissRequest = { dialog = "" },
-            title = { Text(tr("Details", "Detalles")) },
-            text = {
-                Column {
-                    Text(tr("Name: ", "Nombre: ") + m.name, fontSize = 14.sp)
-                    Text(tr("Type: ", "Tipo: ") + m.mime, fontSize = 14.sp)
-                    Text(tr("Size: ", "Tamaño: ") + fmtSize(m.size), fontSize = 14.sp)
-                    Text(tr("Date: ", "Fecha: ") + SimpleDateFormat("dd/MM/yyyy HH:mm", Lang.locale).format(Date(m.date)), fontSize = 14.sp)
-                    Text(tr("Path: ", "Ruta: ") + m.path, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            },
-            confirmButton = { TextButton(onClick = { dialog = "" }) { Text(tr("Close", "Cerrar")) } }
-        )
+        "info" -> InfoDialog(m) { dialog = "" }
     }
 }
 

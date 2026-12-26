@@ -20,14 +20,14 @@ class AppTheme(val en: String, val es: String, val accent: Color, val accent2: C
     val name: String get() = tr(en, es)
 }
 
+// Fondos oscuros y un solo color suave por tema: nada de neón ni rojos chillones.
 val AppThemes = listOf(
-    AppTheme("Ruby", "Rubí", Color(0xFFFF2D4F), Color(0xFFB0002E), Color(0xFF000000), Color(0xFF17171A)),
-    AppTheme("Graphite", "Grafito", Color(0xFF85858F), Color(0xFF45454D), Color(0xFF000000), Color(0xFF17171A)),
-    AppTheme("Sapphire", "Zafiro", Color(0xFF4C8DFF), Color(0xFF1B4FD1), Color(0xFF080A10), Color(0xFF141925)),
-    AppTheme("Amethyst", "Amatista", Color(0xFFB57BFF), Color(0xFF6A2BD9), Color(0xFF0B0910), Color(0xFF181424)),
-    AppTheme("Emerald", "Esmeralda", Color(0xFF24E0A0), Color(0xFF008F68), Color(0xFF07100D), Color(0xFF111C18)),
-    AppTheme("Gold", "Oro", Color(0xFFFFB938), Color(0xFFC77700), Color(0xFF0E0B06), Color(0xFF1C1710)),
-    AppTheme("Pink", "Rosa", Color(0xFFFF5CA8), Color(0xFFC2186B), Color(0xFF10090D), Color(0xFF1F141B))
+    AppTheme("Cinema", "Cine", Color(0xFFF4F4F6), Color(0xFFD6D6DC), Color(0xFF000000), Color(0xFF161618)),
+    AppTheme("Champagne", "Champaña", Color(0xFFE9CDA0), Color(0xFFCFAE7C), Color(0xFF0B0A08), Color(0xFF1A1814)),
+    AppTheme("Glacier", "Glaciar", Color(0xFFA9DCF5), Color(0xFF7FBFE0), Color(0xFF070A0E), Color(0xFF131A22)),
+    AppTheme("Lavender", "Lavanda", Color(0xFFCDBEF7), Color(0xFFAC99E6), Color(0xFF0A0910), Color(0xFF181622)),
+    AppTheme("Sage", "Salvia", Color(0xFFB4DDC2), Color(0xFF8FC3A2), Color(0xFF080C0A), Color(0xFF141B17)),
+    AppTheme("Peach", "Durazno", Color(0xFFF6C3A8), Color(0xFFE39F7E), Color(0xFF0D0908), Color(0xFF1C1614))
 )
 
 val Accent: Brush

@@ -21,7 +21,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,6 +87,9 @@ private fun buildIndex(all: List<Media>, favorites: Set<String>): Index {
 fun SearchScreen(vm: GalleryVM) {
     var query by rememberSaveable { mutableStateOf("") }
     val sel = remember { Sel() }
+    /** color elegido para buscar (-1 = ninguno) */
+    var color by rememberSaveable { mutableIntStateOf(-1) }
+    val indexed = ImageIndex.done
     val all = vm.all
     val favorites = vm.favorites
     val index by produceState<Index?>(null, all, favorites) {
@@ -101,9 +107,16 @@ fun SearchScreen(vm: GalleryVM) {
             vm.sorted(data.items.filter { item -> terms.all { item.words.contains(it) } }.map { it.m })
         }
     }
-    val results = found?.second ?: emptyList()
+    val step = indexed / 25 + if (indexed >= all.size) 1 else 0
+    val byColor = remember(color, all, step) {
+        if (color < 0) emptyList() else all.mapNotNull { m ->
+            val share = ImageIndex.traits[ImageIndex.key(m)]?.colors?.getOrNull(color) ?: 0
+            if (share >= 22) m to share else null
+        }.sortedByDescending { it.second }.map { it.first }
+    }
+    val results = if (color >= 0) byColor else found?.second ?: emptyList()
 
-    BackHandler(enabled = sel.active) { sel.clear() }
+    BackHandler(enabled = sel.active || color >= 0) { if (sel.active) sel.clear() else color = -1 }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -115,7 +128,7 @@ fun SearchScreen(vm: GalleryVM) {
                 IconButton(onClick = { vm.pop() }) { Icon(Icons.Default.ArrowBack, tr("Back", "Atrás")) }
                 // toda la barra responde al toque, no solo la línea del texto
                 BasicTextField(
-                    value = query, onValueChange = { query = it; sel.clear() }, singleLine = true,
+                    value = query, onValueChange = { query = it; color = -1; sel.clear() }, singleLine = true,
                     textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier.weight(1f),
@@ -129,11 +142,33 @@ fun SearchScreen(vm: GalleryVM) {
                 if (query.isNotEmpty()) IconButton(onClick = { query = ""; sel.clear() }) { Icon(Icons.Default.Close, tr("Clear", "Borrar")) }
             }
             when {
+                color >= 0 -> {
+                    if (sel.active) SelectionHeader(sel, results)
+                    else Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(26.dp).clip(CircleShape).background(Color(SWATCHES[color].argb)))
+                        Text(
+                            "  ${SWATCHES[color].name} · ${results.size} " + tr("results", "resultados") +
+                                if (indexed < all.size) tr(" (analyzing…)", " (analizando…)") else "",
+                            Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Bold
+                        )
+                        IconButton(onClick = { color = -1 }) { Icon(Icons.Default.Close, tr("Clear color", "Quitar color")) }
+                    }
+                    MediaBrowser(vm, "color:$color", results, 0, sel, Modifier.fillMaxSize().padding(horizontal = 4.dp), bottom = if (sel.active) SELECTION_SPACE else 100.dp, headers = false)
+                }
                 query.isBlank() -> Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                     Label(tr("Quick", "Rápido"))
                     Chips(
                         listOf(tr("Photos", "Fotos"), "Videos", tr("Favorites", "Favoritos"), tr("Screenshots", "Capturas"), tr("Camera", "Cámara"), "WhatsApp")
                     ) { query = it }
+                    Label(tr("By color", "Por color"))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SWATCHES.forEachIndexed { i, w ->
+                            Box(
+                                Modifier.size(44.dp).soft(CircleShape).clip(CircleShape).background(Color(w.argb))
+                                    .clickable { color = i }.semantics { contentDescription = "color " + w.name }
+                            )
+                        }
+                    }
                     Label(tr("Folders", "Carpetas"))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(vm.albums, key = { it.dir }) { a ->

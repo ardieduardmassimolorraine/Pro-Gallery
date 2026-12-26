@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalLayoutApi::class)
-
 package com.progallery.app
 
 import android.content.Intent
@@ -7,110 +5,80 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
 fun SettingsScreen(vm: GalleryVM) {
     val ctx = LocalContext.current
-    var pinDialog by remember { mutableStateOf(false) }
-    val photos = remember(vm.all) { vm.all.filter { !it.isVideo } }
-    val videos = remember(vm.all) { vm.all.filter { it.isVideo } }
-    val ps = remember(photos) { photos.sumOf { it.size } }
-    val vs = remember(videos) { videos.sumOf { it.size } }
+    /** qué se quiere hacer después de confirmar el PIN */
+    var ask by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf(false) }
+    val total = remember(vm.all) { vm.all.sumOf { it.size } }
     val version = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (e: Exception) { "" } }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-        Header(tr("Settings", "Ajustes"), "Pro Gallery", back = { vm.pop() }) {}
+        Header(tr("Settings", "Ajustes"), "${countLabel(vm.all.size)}  ·  ${fmtSize(total)}", back = { vm.pop() }) {}
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).navigationBarsPadding()) {
-            Column(
-                Modifier.fillMaxWidth().soft(RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp))
-                    .background(Accent).clickable { vm.push(Screen.Storage) }.padding(20.dp)
-            ) {
-                Text(tr("Your gallery uses", "Tu galería ocupa"), color = Color(0xCCFFFFFF), fontSize = 13.sp)
-                Text(fmtSize(ps + vs), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
-                val frac = if (ps + vs > 0) ps.toFloat() / (ps + vs) else 0.5f
-                Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).clip(CircleShape).background(Color(0x55000000))) {
-                    Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Color.White))
+            Section(tr("Theme", "Tema"))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppThemes.forEachIndexed { i, t -> ThemeCard(t, vm.themeIndex == i) { vm.updateTheme(i) } }
+            }
+
+            Section(tr("Language", "Idioma"))
+            Segments(choices("English" to "English", "Español" to "Español"), if (Lang.es) 1 else 0, { vm.updateSpanish(it == 1) })
+
+            Section(tr("Photos", "Fotos"))
+            Group {
+                Label(tr("Corners", "Esquinas"))
+                Segments(choices("Square" to "Rectas", "Soft" to "Suaves", "Round" to "Redondas"), vm.corner, { vm.updateCorner(it) }, Modifier.padding(horizontal = 12.dp))
+                Label(tr("Space between photos", "Espacio entre fotos"))
+                Segments(choices("None" to "Nada", "Thin" to "Fino", "Wide" to "Amplio"), vm.gap, { vm.updateGap(it) }, Modifier.padding(horizontal = 12.dp))
+                Label(tr("Open the app on", "Abrir la app en"))
+                Segments((0 until TAB_COUNT).map { LayoutOption(it, tabName(it), tabName(it), null) }, vm.startTab, { vm.updateStartTab(it) }, Modifier.padding(horizontal = 12.dp))
+                Spacer(Modifier.height(6.dp))
+                Toggle(Icons.Outlined.Folder, tr("Folder circles on top", "Carpetas en círculos arriba"), vm.topFolders) { vm.updateTopFolders(it) }
+                Toggle(Icons.Outlined.Wallpaper, tr("Big photo on top", "Foto grande arriba"), vm.hero) { vm.updateHero(it) }
+                Toggle(Icons.Outlined.Animation, tr("Animations", "Animaciones"), vm.animations) { vm.updateAnimations(it) }
+                Toggle(Icons.Outlined.Headphones, tr("Videos keep sounding with screen off", "Videos suenan con pantalla apagada"), vm.bgPlay) { vm.updateBgPlay(it) }
+            }
+
+            Section(tr("Library", "Biblioteca"))
+            Group {
+                Item(Icons.Outlined.Computer, tr("Connect to computer", "Conectar con la computadora"), tr("Over your Wi-Fi, no cables", "Por tu Wi-Fi, sin cables")) { vm.push(Screen.Connect) }
+                Item(Icons.Outlined.PieChart, tr("Storage", "Almacenamiento"), fmtSize(total) + "  ·  " + tr("biggest files", "archivos más pesados")) { vm.push(Screen.Storage) }
+                Item(Icons.Outlined.ContentCopy, tr("Duplicates and look-alikes", "Duplicados y parecidas"), tr("Compare before deleting", "Compara antes de borrar")) { vm.push(Screen.Duplicates) }
+                Item(Icons.Outlined.Delete, tr("Trash", "Papelera"), "${vm.trash.size} " + tr("files · deleted after 30 days", "archivos · se borran a los 30 días")) { vm.push(Screen.Trash) }
+            }
+
+            Section(tr("Privacy", "Privacidad"))
+            Group {
+                Item(Icons.Outlined.Lock, tr("Private vault", "Bóveda privada"), tr("Also: hold the “Pro Gallery” title", "También: mantén presionado el título «Pro Gallery»")) { vm.openVault() }
+                if (vm.pinSet) {
+                    Item(Icons.Outlined.Password, tr("Change PIN", "Cambiar PIN"), tr("Asks for the current one", "Pide el actual")) { ask = "change" }
+                    Toggle(Icons.Outlined.Fingerprint, tr("Open the vault with fingerprint", "Abrir la bóveda con huella"), vm.fingerprint) { ask = "finger" }
                 }
-                Text(
-                    "${photos.size} " + tr("photos", "fotos") + " (${fmtSize(ps)})  ·  ${videos.size} videos (${fmtSize(vs)})",
-                    color = Color.White, fontSize = 12.sp
-                )
-                Text(tr("See the biggest files  →", "Ver los archivos más pesados  →"), Modifier.padding(top = 10.dp), color = Color.White, fontWeight = FontWeight.Bold)
-            }
-
-            Card(tr("Language", "Idioma")) {
-                Choices(listOf("English", "Español"), if (Lang.es) 1 else 0) { vm.updateSpanish(it == 1) }
-            }
-
-            Card(tr("Color", "Color")) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                    AppThemes.forEachIndexed { i, t ->
-                        Box(
-                            Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(t.accent, t.accent2)))
-                                .border(if (vm.themeIndex == i) 3.dp else 0.dp, if (vm.themeIndex == i) Color.White else Color.Transparent, CircleShape)
-                                .clickable { vm.updateTheme(i) },
-                            contentAlignment = Alignment.Center
-                        ) { if (vm.themeIndex == i) Icon(Icons.Default.Check, t.name, tint = Color.White) }
-                    }
-                }
-                Toggle(Icons.Default.Animation, tr("Animations", "Animaciones"), vm.animations) { vm.updateAnimations(it) }
-            }
-
-            Card(tr("Gallery layout", "Diseño de la galería")) {
-                val modes = listOf(MODE_CINE, MODE_GRID, MODE_MOSAIC, MODE_LIST)
-                Choices(listOf(tr("Cinema", "Cine"), tr("Grid", "Cuadrícula"), tr("Mosaic", "Mosaico"), tr("List", "Lista")), modes.indexOf(vm.viewMode)) { vm.updateViewMode(modes[it]) }
-                Toggle(Icons.Default.Wallpaper, tr("Big photo on top", "Foto grande arriba"), vm.hero) { vm.updateHero(it) }
-                Sub(tr("Photos per row", "Fotos por fila"))
-                Choices((2..6).map { "$it" }, vm.columns - 2) { vm.updateColumns(it + 2) }
-                Sub(tr("Videos per row", "Videos por fila"))
-                Choices(listOf("1", "2", "3"), vm.videoColumns - 1) { vm.updateVideoColumns(it + 1) }
-                Sub(tr("Albums per row", "Álbumes por fila"))
-                Choices((2..5).map { "$it" }, vm.albumColumns - 2) { vm.updateAlbumColumns(it + 2) }
-                Sub(tr("Thumbnail corners", "Esquinas de las miniaturas"))
-                Choices(listOf(tr("Square", "Rectas"), tr("Soft", "Suaves"), tr("Round", "Redondas")), vm.corner) { vm.updateCorner(it) }
-                Sub(tr("Space between photos", "Espacio entre fotos"))
-                Choices(listOf(tr("None", "Nada"), tr("Thin", "Fino"), tr("Wide", "Amplio")), vm.gap) { vm.updateGap(it) }
-                Toggle(Icons.Default.Folder, tr("Most used folders on top", "Carpetas más usadas arriba"), vm.topFolders) { vm.updateTopFolders(it) }
-                Sub(tr("Open the app on", "Abrir la app en"))
-                Choices((0 until TAB_COUNT - 1).map { tabName(it) }, vm.startTab) { vm.updateStartTab(it) }
-                Spacer(Modifier.height(10.dp))
-            }
-
-            Card(tr("Playback", "Reproducción")) {
-                Toggle(Icons.Default.Headphones, tr("Keep playing with the screen off", "Seguir sonando con pantalla apagada"), vm.bgPlay) { vm.updateBgPlay(it) }
-            }
-
-            Card(tr("Privacy and cleanup", "Privacidad y limpieza")) {
-                Item(Icons.Default.Lock, tr("Vault PIN", "PIN de la bóveda"), if (vm.pinSet) tr("On · tap to change", "Activado · toca para cambiar") else tr("Off · tap to create", "Sin PIN · toca para crear")) { pinDialog = true }
-                if (vm.pinSet) Item(Icons.Default.LockOpen, tr("Remove PIN", "Quitar PIN"), null) { vm.setPin(null) }
-                Item(Icons.Default.Delete, tr("Trash", "Papelera"), "${vm.trash.size} " + tr("files · deleted after 30 days", "archivos · se borran a los 30 días")) { vm.push(Screen.Trash) }
-            }
-
-            Card(tr("Permissions", "Permisos")) {
                 val all = hasFullAccess(ctx)
-                Item(Icons.Default.VerifiedUser, tr("Access to your files", "Acceso a tus archivos"), if (all) tr("Allowed", "Concedido") else tr("Missing · tap to allow", "Falta · toca para conceder")) {
+                Item(Icons.Outlined.VerifiedUser, tr("Access to your files", "Acceso a tus archivos"), if (all) tr("Allowed", "Concedido") else tr("Missing · tap to allow", "Falta · toca para conceder")) {
                     val action = if (!all && android.os.Build.VERSION.SDK_INT >= 30) android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION
                     else android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
                     ctx.startActivity(Intent(action, Uri.parse("package:" + ctx.packageName)))
@@ -126,41 +94,44 @@ fun SettingsScreen(vm: GalleryVM) {
         }
     }
 
-    if (pinDialog) {
-        var pin by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { pinDialog = false },
-            title = { Text(tr("New PIN (4 to 8 digits)", "Nuevo PIN (4 a 8 dígitos)")) },
-            text = {
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { pin = it.filter { c -> c.isDigit() }.take(8) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
-                )
-            },
-            confirmButton = { TextButton(enabled = pin.length >= 4, onClick = { vm.setPin(pin); pinDialog = false }) { Text(tr("Save", "Guardar")) } },
-            dismissButton = { TextButton(onClick = { pinDialog = false }) { Text(tr("Cancel", "Cancelar")) } }
-        )
+    if (ask.isNotEmpty()) AskPinDialog(vm, tr("Confirm it's you", "Confirma que eres tú"), { ask = "" }) {
+        if (ask == "change") newPin = true else vm.updateFingerprint(!vm.fingerprint)
+        ask = ""
+    }
+    if (newPin) NewPinDialog(vm, { newPin = false }) { newPin = false; vm.toast = tr("PIN changed", "PIN cambiado") }
+}
+
+/** Muestra cómo se ve el tema antes de elegirlo. */
+@Composable
+private fun ThemeCard(t: AppTheme, on: Boolean, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "theme " + t.name }.clickable { onClick() }) {
+        Column(
+            Modifier.size(width = 82.dp, height = 116.dp).clip(RoundedCornerShape(20.dp)).background(t.bg)
+                .border(if (on) 2.dp else 1.dp, if (on) t.accent else Color(0x2AFFFFFF), RoundedCornerShape(20.dp)).padding(9.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp)).background(t.surface))
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                repeat(3) { Box(Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(t.surface)) }
+            }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.align(Alignment.CenterHorizontally).width(50.dp).height(13.dp).clip(CircleShape).background(t.accent))
+        }
+        Text(t.name, Modifier.padding(top = 6.dp), fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
     }
 }
 
 @Composable
-private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Text(title, Modifier.padding(start = 8.dp, top = 22.dp, bottom = 8.dp), fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant), content = content)
+private fun Section(title: String) =
+    Text(title, Modifier.padding(start = 6.dp, top = 24.dp, bottom = 10.dp), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+
+@Composable
+private fun Group(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(vertical = 4.dp), content = content)
 }
 
 @Composable
-private fun Sub(text: String) = Text(text, Modifier.padding(start = 16.dp, top = 6.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-@Composable
-private fun Choices(options: List<String>, selected: Int, onPick: (Int) -> Unit) {
-    FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEachIndexed { i, label -> FilterChip(selected = selected == i, onClick = { onPick(i) }, label = { Text(label) }) }
-    }
-}
+private fun Label(text: String) = Text(text, Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 private fun Toggle(icon: ImageVector, title: String, value: Boolean, onChange: (Boolean) -> Unit) {
@@ -169,14 +140,12 @@ private fun Toggle(icon: ImageVector, title: String, value: Boolean, onChange: (
 
 @Composable
 private fun Item(icon: ImageVector, title: String, sub: String?, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
-        }
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+    Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(23.dp), tint = Color(0xFFE6E6EA))
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
             Text(title, fontSize = 15.sp)
             if (sub != null) Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (trailing != null) trailing() else Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        trailing?.invoke()
     }
 }

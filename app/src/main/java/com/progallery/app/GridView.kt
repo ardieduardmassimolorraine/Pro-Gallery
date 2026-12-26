@@ -18,12 +18,13 @@ fun MediaBrowser(
     mode: Int = vm.viewMode, headers: Boolean = vm.sortBy == 0, picking: Boolean = false,
     onSwipe: ((Int) -> Unit)? = null,
     hero: Boolean = false, topInset: Int = 0,
-    onHero: (Int) -> Unit = {}, onFolderMenu: (Album) -> Unit = {}
+    onHero: (Int) -> Unit = {}, onFolderMenu: (Album) -> Unit = {},
+    columnsOverride: Int = 0, topBar: (@Composable () -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary.toArgb()
     val pad = with(LocalDensity.current) { bottom.roundToPx() }
     val selected = sel.paths
-    val columns = if (mode == MODE_BIG) vm.videoColumns else vm.columns.coerceIn(2, 6)
+    val columns = if (columnsOverride > 0) columnsOverride else if (mode == MODE_BIG) vm.videoColumns.coerceIn(2, 3) else vm.columns.coerceIn(2, 6)
     val favorites = vm.favorites
     val pinned = vm.pinned
     val look = GridLook(vm.corner, vm.gap, vm.animations, vm.sortBy == 2)
@@ -37,7 +38,8 @@ fun MediaBrowser(
             if (g.list.paddingBottom != pad) g.list.setPadding(0, 0, 0, pad)
             g.onOpen = { i -> vm.push(Screen.Viewer(media.toMutableStateList(), i, store)) }
             g.onSelect = { sel.paths = it }
-            g.onColumns = { if (mode == MODE_BIG) vm.updateVideoColumns(it) else vm.updateColumns(it) }
+            g.onColumns = { if (mode == MODE_BIG) vm.updateVideoColumns(it.coerceIn(2, 3)) else vm.updateColumns(it) }
+            g.setTop(topBar)
             g.onFolder = { vm.openAlbum(it.dir) }
             g.onFolderMenu = onFolderMenu
             g.onHero = onHero

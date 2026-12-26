@@ -48,11 +48,13 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private class Hud(val brightness: Boolean, val level: Float, val tick: Long = System.nanoTime())
+/** a dónde irá el video mientras se desliza abajo */
+private class Scrub(val target: Long, val from: Long, val duration: Long)
 
 /**
  * El video a pantalla completa y sus gestos: toque = controles, doble toque = ±10 s, mantener = 2x,
  * arriba/abajo = brillo (izquierda) y volumen (derecha), pellizco = llenar la pantalla.
- * Deslizar en horizontal pasa al siguiente archivo.
+ * Deslizar en horizontal por el centro pasa de video; por la parte de abajo, adelanta o retrocede.
  */
 @Composable
 fun VideoPage(
@@ -66,6 +68,7 @@ fun VideoPage(
     var hud by remember { mutableStateOf<Hud?>(null) }
     var skip by remember { mutableStateOf<Pair<Int, Long>?>(null) }
     var boost by remember { mutableStateOf(false) }
+    var scrub by remember { mutableStateOf<Scrub?>(null) }
     var showThumb by remember { mutableStateOf(true) }
     var playing by remember { mutableStateOf(false) }
 
@@ -127,6 +130,11 @@ fun VideoPage(
                         var zoom = 1f
                         var vertical = false
                         var value = 0f
+                        // la franja de abajo mueve el tiempo del video
+                        val timeZone = down.position.y > h * 0.66f && down.position.y <= h * 0.92f
+                        var seeking = false
+                        var startAt = 0L
+                        var target = 0L
                         do {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             if (currentLocked) continue
@@ -141,6 +149,22 @@ fun VideoPage(
                             val moveY = c.position.y - c.previousPosition.y
                             dx += c.position.x - c.previousPosition.x
                             dy += moveY
+                            val player = currentController
+                            // antes de que el paso de videos lo tome para sí
+                            if (timeZone && !vertical && !seeking && player != null && player.duration > 0 &&
+                                abs(dx) > viewConfiguration.touchSlop * 0.6f && abs(dx) > abs(dy)
+                            ) {
+                                seeking = true
+                                startAt = player.currentPosition
+                            }
+                            if (seeking && player != null) {
+                                // toda la pantalla de lado a lado equivale a 2 minutos como máximo
+                                val span = minOf(player.duration, 120_000L)
+                                target = (startAt + (dx / w * span).toLong()).coerceIn(0L, player.duration)
+                                scrub = Scrub(target, startAt, player.duration)
+                                c.consume()
+                                continue
+                            }
                             if (!vertical) {
                                 if (abs(dx) > 40f && abs(dx) > abs(dy)) break // es horizontal: cambia de archivo
                                 if (abs(dy) > 28f && abs(dy) > abs(dx) * 1.5f) {
@@ -160,6 +184,10 @@ fun VideoPage(
                                 c.consume()
                             }
                         } while (ev.changes.any { it.pressed })
+                        if (seeking) {
+                            currentController?.seekTo(target)
+                            scrub = null
+                        }
                     }
                 }
                 .pointerInput(Unit) {
@@ -197,6 +225,19 @@ fun VideoPage(
                 Text("  ${abs(seconds)} s", color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
+        scrub?.let { t ->
+            val moved = (t.target - t.from) / 1000
+            Column(
+                Modifier.align(Alignment.Center).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(Color(0xCC000000)).padding(horizontal = 26.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(fmtDuration(t.target), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+                Text((if (moved >= 0) "+" else "−") + "${abs(moved)} s  ·  " + fmtDuration(t.duration), color = Color(0xFFCFCFD6), fontSize = 13.sp)
+                Box(Modifier.padding(top = 10.dp).width(180.dp).height(4.dp).clip(CircleShape).background(Color(0x40FFFFFF))) {
+                    Box(Modifier.fillMaxWidth((t.target.toFloat() / t.duration).coerceIn(0f, 1f)).fillMaxHeight().background(Color.White))
+                }
+            }
+        }
         if (boost) Text(
             "2x  ▶▶", color = Color.White, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 60.dp).clip(CircleShape).background(Color(0x99000000)).padding(horizontal = 18.dp, vertical = 8.dp)
@@ -216,27 +257,25 @@ fun VideoPage(
     }
 }
 
+/** Barra fina y blanca: se ve el nivel sin tapar el video. */
 @Composable
 private fun LevelBar(hud: Hud) {
     val level by animateFloatAsState(hud.level, label = "level")
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.width(44.dp).clip(CircleShape).background(Color(0x8C000000)).padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("${(hud.level * 100).roundToInt()}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Box(
-            Modifier.width(46.dp).height(190.dp).soft(CircleShape, 12.dp).clip(CircleShape).background(Color(0xB3000000)),
+            Modifier.padding(vertical = 10.dp).width(5.dp).height(150.dp).clip(CircleShape).background(Color(0x40FFFFFF)),
             contentAlignment = Alignment.BottomCenter
         ) {
-            Box(
-                Modifier.fillMaxWidth().fillMaxHeight(level.coerceIn(0f, 1f))
-                    .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.primary)))
-            )
-            Icon(
-                if (hud.brightness) Icons.Default.Brightness6 else if (hud.level <= 0f) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                if (hud.brightness) tr("Brightness", "Brillo") else tr("Volume", "Volumen"),
-                Modifier.padding(bottom = 12.dp).size(22.dp), tint = Color.White
-            )
+            Box(Modifier.fillMaxWidth().fillMaxHeight(level.coerceIn(0f, 1f)).background(Color.White))
         }
-        Text(
-            "${(hud.level * 100).roundToInt()}%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 8.dp).clip(CircleShape).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 3.dp)
+        Icon(
+            if (hud.brightness) Icons.Default.Brightness6 else if (hud.level <= 0f) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+            if (hud.brightness) tr("Brightness", "Brillo") else tr("Volume", "Volumen"),
+            Modifier.size(20.dp), tint = Color.White
         )
     }
 }
@@ -328,34 +367,47 @@ fun SeekBar(controller: Player?, state: Playback, onUse: () -> Unit) {
                 state.dragging = false
                 onUse()
             },
-            colors = SliderDefaults.colors(inactiveTrackColor = Color(0x66FFFFFF)),
+            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color(0x40FFFFFF)),
             modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
         )
         Text(fmtDuration(state.duration), color = Color.White, fontSize = 12.sp)
     }
 }
 
-/** Bloquear, velocidad, repetir, silencio y llenar pantalla. */
+/** Anterior, bloquear, velocidad, repetir, silencio, llenar pantalla, capturar y siguiente. */
 @Composable
-fun VideoTools(controller: Player?, state: Playback, fill: Boolean, onFill: () -> Unit, onLock: () -> Unit, onUse: () -> Unit) {
-    val on = MaterialTheme.colorScheme.primary
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onLock) { Icon(Icons.Default.Lock, tr("Lock screen", "Bloquear pantalla"), tint = Color.White) }
-        TextButton(onClick = {
+fun VideoTools(
+    controller: Player?, state: Playback, fill: Boolean, onFill: () -> Unit, onLock: () -> Unit,
+    onStep: (Int) -> Unit, onFrame: () -> Unit, onUse: () -> Unit
+) {
+    @Composable
+    fun tool(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(if (on) Color.White else Color.Transparent).clickable { onClick() },
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, label, Modifier.size(22.dp), tint = if (on) Color.Black else Color.White) }
+    }
+    Row(
+        Modifier.padding(bottom = 6.dp).clip(CircleShape).background(Color(0x24FFFFFF)).padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        tool(Icons.Default.SkipPrevious, tr("Previous video", "Video anterior")) { onStep(-1) }
+        tool(Icons.Default.Lock, tr("Lock screen", "Bloquear pantalla")) { onLock() }
+        TextButton(modifier = Modifier.width(52.dp), contentPadding = PaddingValues(0.dp), onClick = {
             val speeds = listOf(0.5f, 1f, 1.25f, 1.5f, 2f)
             val next = speeds.firstOrNull { it > state.speed + 0.01f } ?: speeds.first()
             controller?.setPlaybackSpeed(next); state.speed = next; onUse()
         }) { Text(if (state.speed % 1f == 0f) "${state.speed.toInt()}x" else "${state.speed}x", color = Color.White, fontWeight = FontWeight.Bold) }
-        IconButton(onClick = {
+        tool(Icons.Default.RepeatOne, tr("Repeat", "Repetir"), state.repeat) {
             controller?.let { it.repeatMode = if (state.repeat) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE }
             state.repeat = !state.repeat; onUse()
-        }) { Icon(Icons.Default.RepeatOne, tr("Repeat", "Repetir"), tint = if (state.repeat) on else Color.White) }
-        IconButton(onClick = {
+        }
+        tool(if (state.muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, tr("Sound", "Sonido"), state.muted) {
             controller?.volume = if (state.muted) 1f else 0f
             state.muted = !state.muted; onUse()
-        }) { Icon(if (state.muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, tr("Sound", "Sonido"), tint = if (state.muted) on else Color.White) }
-        IconButton(onClick = { onFill(); onUse() }) {
-            Icon(Icons.Default.AspectRatio, tr("Fill screen", "Llenar pantalla"), tint = if (fill) on else Color.White)
         }
+        tool(Icons.Default.AspectRatio, tr("Fill screen", "Llenar pantalla"), fill) { onFill(); onUse() }
+        tool(Icons.Default.PhotoCamera, tr("Save frame", "Guardar fotograma")) { onFrame(); onUse() }
+        tool(Icons.Default.SkipNext, tr("Next video", "Video siguiente")) { onStep(1) }
     }
 }
