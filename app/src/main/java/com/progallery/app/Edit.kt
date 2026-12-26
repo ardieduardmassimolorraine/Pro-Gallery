@@ -418,6 +418,7 @@ object Pipeline {
             true
         }
     } catch (e: Throwable) {
+        android.util.Log.e("ProGallery", "could not save the edited copy", e)
         false
     }
 }

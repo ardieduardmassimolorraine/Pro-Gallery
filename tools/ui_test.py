@@ -202,21 +202,23 @@ def t_portada():
     note(f"mantener carpeta abre opciones: {find('Pin to the top') is not None or find('Unpin') is not None}")
     click("Pin to the top"); shot("54_carpeta_fijada")
 
+def numero(d): return int(d.split("_")[1].split(".")[0])
+
 def t_seleccion():
-    fresh(); f = fotos_en_pantalla()[1:]
-    note(f"fotos visibles: {[d for d, x, y in f]}")
-    arriba = [p for p in f if p[2] < 1700]
-    a, b = arriba[0], arriba[-1]
+    fresh(); swipe(540, 1600, 540, 900, 700, 2)
+    v = [p for p in fotos_en_pantalla() if 300 < p[2] < 1800]
+    v.sort(key=lambda p: numero(p[0]))
+    note(f"fotos visibles: {[(d, x, y) for d, x, y in v]}")
+    a, b = v[0], v[-1]
     # mantener y arrastrar el dedo por varias fotos
     sh(f"input draganddrop {a[1]} {a[2]} {b[1]} {b[2]} 2500"); time.sleep(3); shot("55_arrastrando")
-    note(f"seleccion arrastrando de {a[0]} a {b[0]}: {texts('selected')}")
-    # ya eligiendo, deslizar de lado sobre elegidas las desmarca
-    time.sleep(1)
-    v = [p for p in fotos_en_pantalla() if 500 < p[2] < 1500]
-    note(f"elegidas a la vista: {v}")
-    if v:
-        swipe(v[0][1], v[0][2], v[0][1] + 420 if v[0][1] < 540 else v[0][1] - 420, v[0][2], 500, 2); shot("56_desmarcar")
-    note(f"tras deslizar de lado: {texts('selected')}")
+    note(f"seleccion arrastrando de {a[0]} a {b[0]} (esperadas {numero(b[0]) - numero(a[0]) + 1}): {texts('selected')}")
+    # ya eligiendo, deslizar de lado sobre una elegida la desmarca
+    w = [p for p in fotos_en_pantalla() if 500 < p[2] < 1500 and numero(a[0]) <= numero(p[0]) <= numero(b[0])]
+    if w:
+        d, x, y = w[0]
+        swipe(x, y, x + 200 if x < 540 else x - 200, y, 500, 2); shot("56_desmarcar")
+        note(f"tras deslizar de lado sobre {d}: {texts('selected')}")
     click("Cancel")
     fresh(); f = fotos_en_pantalla()[1:]
     n0, v0 = total(), en("Vacaciones")
@@ -237,7 +239,8 @@ def t_editor():
     click("Text"); click("❤️", 3); shot("63_sticker")
     click("Frame"); click("Polaroid", 4); shot("64_marco")
     click("Filters"); click("Golden", 3); shot("65_filtro")
-    click("Save", 9); shot("66_guardado")
+    click("Save", 1); shot("65b_guardando"); time.sleep(12); shot("66_guardado")
+    note(f"avisos al guardar: {sh('logcat -d -s ProGallery AndroidRuntime:E | tail -30')}")
     note(f"guardar copia editada: fotos {n0}->{total()} {sh('find /sdcard/Pictures -name *_edit*').split()}")
 
 def t_ancho():
