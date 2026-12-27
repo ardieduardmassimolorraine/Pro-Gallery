@@ -3,6 +3,7 @@ package com.progallery.app
 import android.content.Context
 import android.media.AudioManager
 import android.view.LayoutInflater
+import android.view.View
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -13,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -20,16 +23,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,11 +44,48 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/** El zoom libre con dos dedos. [frozen]: el encuadre queda fijo y los dedos vuelven a su trabajo normal. */
+class VideoZoom {
+    var scale by mutableFloatStateOf(1f)
+        private set
+    var offset by mutableStateOf(Offset.Zero)
+        private set
+    var frozen by mutableStateOf(false)
+    val zoomed: Boolean get() = scale > 1.01f
+
+    fun reset() { scale = 1f; offset = Offset.Zero; frozen = false }
+
+    /** [center]: punto entre los dedos, medido desde el medio de la pantalla */
+    fun move(zoom: Float, pan: Offset, center: Offset, width: Int, height: Int) {
+        val next = (scale * zoom).coerceIn(1f, 8f)
+        val grown = next / scale
+        val o = center - (center - offset) * grown + pan
+        val maxX = width * (next - 1f) / 2f
+        val maxY = height * (next - 1f) / 2f
+        scale = next
+        offset = Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
+    }
+
+    fun settle() { if (scale < 1.06f) reset() }
+}
+
+/** La vista del video que se está viendo: de aquí sale la imagen al instante al capturar un cuadro. */
+class VideoSurface {
+    var view: PlayerView? = null
+    fun picture(): android.graphics.Bitmap? = (view?.videoSurfaceView as? android.view.TextureView)?.let { t ->
+        if (!t.isAvailable) null else try { t.bitmap } catch (e: Throwable) { null }
+    }
+}
 
 private class Hud(val brightness: Boolean, val level: Float, val tick: Long = System.nanoTime())
 /** a dónde irá el video mientras se desliza abajo */
@@ -53,13 +93,14 @@ private class Scrub(val target: Long, val from: Long, val duration: Long)
 
 /**
  * El video a pantalla completa y sus gestos: toque = controles, doble toque = ±10 s, mantener = 2x,
- * arriba/abajo = brillo (izquierda) y volumen (derecha), pellizco = llenar la pantalla.
+ * arriba/abajo = brillo (izquierda) y volumen (derecha), pellizco = zoom libre (con un dedo se mueve).
  * Deslizar en horizontal por el centro pasa de video; por la parte de abajo, adelanta o retrocede.
  */
 @Composable
 fun VideoPage(
     m: Media, active: Boolean, controller: Player?, locked: Boolean, fill: Boolean,
-    onFill: (Boolean) -> Unit, onTap: () -> Unit
+    zoom: VideoZoom, surface: VideoSurface, subtitleScale: Float, raiseSubtitles: Boolean,
+    onTap: () -> Unit
 ) {
     val ctx = LocalContext.current
     val activity = ctx.findActivity()
@@ -75,7 +116,17 @@ fun VideoPage(
     val currentLocked by rememberUpdatedState(locked)
     val currentController by rememberUpdatedState(controller)
     val currentTap by rememberUpdatedState(onTap)
-    val currentFill by rememberUpdatedState(onFill)
+    var cues by remember { mutableStateOf<List<Cue>>(emptyList()) }
+    DisposableEffect(controller, active) {
+        val listener = object : Player.Listener {
+            override fun onCues(cueGroup: CueGroup) { cues = cueGroup.cues }
+        }
+        if (active && controller != null) {
+            controller.addListener(listener)
+            cues = controller.currentCues.cues
+        } else cues = emptyList()
+        onDispose { controller?.removeListener(listener) }
+    }
 
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
     LaunchedEffect(skip) { if (skip != null) { delay(550); skip = null } }
@@ -100,19 +151,44 @@ fun VideoPage(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        val zoomed = Modifier.graphicsLayer {
+            if (active) {
+                scaleX = zoom.scale
+                scaleY = zoom.scale
+                translationX = zoom.offset.x
+                translationY = zoom.offset.y
+            }
+        }
         if (active && controller != null) {
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(zoomed),
                 factory = { LayoutInflater.from(it).inflate(R.layout.player_texture, null) as PlayerView },
                 update = {
                     it.player = controller
                     it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                     it.keepScreenOn = playing
+                    // los subtítulos van en su propia capa: así no se agrandan con el zoom
+                    it.subtitleView?.visibility = View.GONE
+                    surface.view = it
                 },
-                onRelease = { it.player = null }
+                onRelease = { it.player = null; if (surface.view === it) surface.view = null }
             )
         }
-        if (!active || showThumb) Photo(m, Modifier.fillMaxSize(), full = true)
+        if (!active || showThumb) Photo(m, Modifier.fillMaxSize().then(zoomed), full = true)
+        if (active && cues.isNotEmpty()) AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = {
+                SubtitleView(it).apply {
+                    setStyle(CaptionStyleCompat(android.graphics.Color.WHITE, 0, 0, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
+                }
+            },
+            update = {
+                it.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleScale)
+                // con los controles a la vista suben para que no queden tapados
+                it.setBottomPaddingFraction(if (raiseSubtitles) 0.3f else 0.08f)
+                it.setCues(cues)
+            }
+        )
 
         // capa de gestos (encima del reproductor)
         Box(
@@ -127,7 +203,8 @@ fun VideoPage(
                         val left = down.position.x < w / 2f
                         var dx = 0f
                         var dy = 0f
-                        var zoom = 1f
+                        var pinched = false
+                        var panning = false
                         var vertical = false
                         var value = 0f
                         // la franja de abajo mueve el tiempo del video
@@ -139,13 +216,30 @@ fun VideoPage(
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             if (currentLocked) continue
                             if (ev.changes.size > 1) {
-                                zoom *= ev.calculateZoom()
-                                if (zoom > 1.15f) currentFill(true) else if (zoom < 0.87f) currentFill(false)
+                                pinched = true
+                                if (!zoom.frozen) {
+                                    val middle = ev.calculateCentroid(useCurrent = false)
+                                    if (middle != Offset.Unspecified) zoom.move(ev.calculateZoom(), ev.calculatePan(), middle - Offset(w / 2f, h / 2f), size.width, size.height)
+                                }
                                 ev.changes.forEach { it.consume() }
                                 continue
                             }
                             val c = ev.changes.firstOrNull() ?: break
-                            if (edge || zoom != 1f) continue
+                            // el dedo que queda tras pellizcar no hace nada más
+                            if (pinched) { c.consume(); continue }
+                            // con zoom, un dedo mueve el encuadre
+                            if (zoom.zoomed && !zoom.frozen) {
+                                val step = c.position - c.previousPosition
+                                dx += step.x
+                                dy += step.y
+                                if (!panning && kotlin.math.hypot(dx, dy) > viewConfiguration.touchSlop) panning = true
+                                if (panning) {
+                                    zoom.move(1f, step, Offset.Zero, size.width, size.height)
+                                    c.consume()
+                                }
+                                continue
+                            }
+                            if (edge) continue
                             val moveY = c.position.y - c.previousPosition.y
                             dx += c.position.x - c.previousPosition.x
                             dy += moveY
@@ -184,6 +278,7 @@ fun VideoPage(
                                 c.consume()
                             }
                         } while (ev.changes.any { it.pressed })
+                        if (pinched) zoom.settle()
                         if (seeking) {
                             currentController?.seekTo(target)
                             scrub = null
@@ -371,43 +466,5 @@ fun SeekBar(controller: Player?, state: Playback, onUse: () -> Unit) {
             modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
         )
         Text(fmtDuration(state.duration), color = Color.White, fontSize = 12.sp)
-    }
-}
-
-/** Anterior, bloquear, velocidad, repetir, silencio, llenar pantalla, capturar y siguiente. */
-@Composable
-fun VideoTools(
-    controller: Player?, state: Playback, fill: Boolean, onFill: () -> Unit, onLock: () -> Unit,
-    onStep: (Int) -> Unit, onFrame: () -> Unit, onUse: () -> Unit
-) {
-    @Composable
-    fun tool(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
-        Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (on) Color.White else Color.Transparent).clickable { onClick() },
-            contentAlignment = Alignment.Center
-        ) { Icon(icon, label, Modifier.size(22.dp), tint = if (on) Color.Black else Color.White) }
-    }
-    Row(
-        Modifier.padding(bottom = 6.dp).clip(CircleShape).background(Color(0x24FFFFFF)).padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        tool(Icons.Default.SkipPrevious, tr("Previous video", "Video anterior")) { onStep(-1) }
-        tool(Icons.Default.Lock, tr("Lock screen", "Bloquear pantalla")) { onLock() }
-        TextButton(modifier = Modifier.width(52.dp), contentPadding = PaddingValues(0.dp), onClick = {
-            val speeds = listOf(0.5f, 1f, 1.25f, 1.5f, 2f)
-            val next = speeds.firstOrNull { it > state.speed + 0.01f } ?: speeds.first()
-            controller?.setPlaybackSpeed(next); state.speed = next; onUse()
-        }) { Text(if (state.speed % 1f == 0f) "${state.speed.toInt()}x" else "${state.speed}x", color = Color.White, fontWeight = FontWeight.Bold) }
-        tool(Icons.Default.RepeatOne, tr("Repeat", "Repetir"), state.repeat) {
-            controller?.let { it.repeatMode = if (state.repeat) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE }
-            state.repeat = !state.repeat; onUse()
-        }
-        tool(if (state.muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, tr("Sound", "Sonido"), state.muted) {
-            controller?.volume = if (state.muted) 1f else 0f
-            state.muted = !state.muted; onUse()
-        }
-        tool(Icons.Default.AspectRatio, tr("Fill screen", "Llenar pantalla"), fill) { onFill(); onUse() }
-        tool(Icons.Default.PhotoCamera, tr("Save frame", "Guardar fotograma")) { onFrame(); onUse() }
-        tool(Icons.Default.SkipNext, tr("Next video", "Video siguiente")) { onStep(1) }
     }
 }

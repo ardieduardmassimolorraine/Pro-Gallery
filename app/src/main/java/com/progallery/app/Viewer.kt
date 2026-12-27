@@ -3,6 +3,24 @@
 package com.progallery.app
 
 import android.app.WallpaperManager
+import android.view.HapticFeedbackConstants
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.AutoAwesomeMosaic
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.media3.common.VideoSize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.displayCutoutPadding
@@ -37,7 +55,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Slideshow
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -148,11 +165,18 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
     var zoomed by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
+    var sheet by remember { mutableStateOf("") }
     var controller by remember { mutableStateOf<Player?>(null) }
+    var subtitleSize by remember { mutableStateOf(vm.prefs.subtitleSize) }
+    var shot by remember { mutableStateOf<Shot?>(null) }
+    var resumed by remember { mutableStateOf("") }
+    val zoom = remember { VideoZoom() }
+    val surface = remember { VideoSurface() }
     val m = list.getOrNull(pager.currentPage) ?: list.last()
     val chrome = if (m.isVideo) videoChrome else photoChrome
     val playback = rememberPlayback(controller)
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val scope = rememberCoroutineScope()
 
     // el video usa toda la pantalla, también el hueco de la cámara al girar
     DisposableEffect(Unit) {
@@ -165,14 +189,27 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         }
     }
     // los controles del video se esconden solos mientras se reproduce
-    LaunchedEffect(videoChrome, playback.playing, playback.dragging, interaction) {
-        if (videoChrome && playback.playing && !playback.dragging) {
+    LaunchedEffect(videoChrome, playback.playing, playback.dragging, interaction, sheet) {
+        if (videoChrome && playback.playing && !playback.dragging && sheet == "") {
             kotlinx.coroutines.delay(3500)
             videoChrome = false
         }
     }
-    LaunchedEffect(pager.currentPage) { videoChrome = false; locked = false; fill = false }
+    LaunchedEffect(pager.currentPage) { videoChrome = false; locked = false; fill = false; zoom.reset(); shot = null; resumed = "" }
+    LaunchedEffect(vm.inPip) { if (vm.inPip) { zoom.reset(); sheet = "" } }
     LaunchedEffect(m.isVideo) { if (!m.isVideo) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    LaunchedEffect(shot?.id, shot?.state) { if (shot != null && shot?.state != 0) { kotlinx.coroutines.delay(2600); shot = null } }
+    LaunchedEffect(resumed) { if (resumed != "") { kotlinx.coroutines.delay(5000); resumed = "" } }
+
+    /** Se anota dónde quedó un video largo, para seguirlo después. */
+    fun saveSpot(c: Player) {
+        val id = c.currentMediaItem?.mediaId ?: return
+        val video = list.firstOrNull { it.uri.toString() == id } ?: return
+        val length = c.duration
+        if (store != 0 || length < 60_000L) return
+        val at = c.currentPosition
+        vm.prefs.setResume(video.path, if (at > 5_000L && at < length - 10_000L) at else 0L)
+    }
 
     // ---- reproductor en servicio (sigue con la pantalla apagada) ----
     DisposableEffect(Unit) {
@@ -182,7 +219,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
             try { controller = future.get() } catch (e: Exception) { }
         }, ContextCompat.getMainExecutor(ctx))
         onDispose {
-            controller?.let { it.stop(); it.clearMediaItems() }
+            controller?.let { saveSpot(it); it.stop(); it.clearMediaItems() }
             controller = null
             MediaController.releaseFuture(future)
             vm.pipEligible = false
@@ -199,8 +236,15 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         val c = controller
         val l = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { vm.pipEligible = isPlaying && store != 1 }
+            // la mini pantalla toma la forma del video (vertical u horizontal)
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    vm.pipAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                }
+            }
         }
         c?.addListener(l)
+        c?.videoSize?.let { l.onVideoSizeChanged(it) }
         onDispose { c?.removeListener(l) }
     }
 
@@ -208,16 +252,25 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         zoomed = false
         val c = controller ?: return@LaunchedEffect
         if (m.isVideo) {
-            val id = m.uri.toString()
+            val video = m
+            val id = video.uri.toString()
             if (c.currentMediaItem?.mediaId != id) {
-                c.setMediaItem(
-                    MediaItem.Builder().setMediaId(id).setUri(m.uri)
-                        .setMediaMetadata(MediaMetadata.Builder().setTitle(m.name).build()).build()
-                )
+                saveSpot(c)
+                c.pause()
+                val subtitles = if (store == 0) withContext(Dispatchers.IO) { sidecarSubtitles(ctx, video.path) } else emptyList()
+                resetTracks(c)
+                val start = if (store == 0) vm.prefs.resumeAt(video.path) else 0L
+                c.setMediaItem(videoItem(video, subtitles), start)
                 c.prepare()
                 c.playWhenReady = true
+                if (start > 0) resumed = fmtDuration(start)
+            }
+            while (true) {
+                kotlinx.coroutines.delay(3000)
+                if (c.isPlaying) saveSpot(c)
             }
         } else if (c.mediaItemCount > 0) {
+            saveSpot(c)
             c.stop()
             c.clearMediaItems()
         }
@@ -228,8 +281,27 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         onDispose { vm.onBackground = null }
     }
 
+    // subtítulos elegidos a mano
+    val pickSubtitle = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val c = controller
+        val video = m
+        if (uri != null && c != null && video.isVideo) scope.launch {
+            val picked = withContext(Dispatchers.IO) { pickedSubtitle(ctx, uri) }
+            if (picked == null) {
+                Toast.makeText(ctx, tr("That is not a subtitle file (.srt, .vtt, .ass)", "Ese no es un archivo de subtítulos (.srt, .vtt, .ass)"), Toast.LENGTH_LONG).show()
+            } else {
+                val others = withContext(Dispatchers.IO) { sidecarSubtitles(ctx, video.path) }
+                    .map { it.buildUpon().setSelectionFlags(0).build() }
+                val at = c.currentPosition
+                resetTracks(c)
+                c.setMediaItem(videoItem(video, others + picked), at)
+                c.prepare()
+                c.play()
+            }
+        }
+    }
+
     var slideshow by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(slideshow, pager.currentPage) {
         if (slideshow) {
             kotlinx.coroutines.delay(vm.slideSeconds * 1000L)
@@ -250,48 +322,85 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
 
     BackHandler { if (locked) locked = false else if (panel) panel = false else vm.pop() }
 
+    fun capture() {
+        val s = Shot(surface.picture())
+        shot = s
+        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        vm.grabFrame(m, playback.position) { file -> s.state = if (file != null) 1 else 2 }
+    }
+
     val st = if (store == 2) Trash else Vault
-    var more by remember { mutableStateOf(false) }
     val fav = m.path in vm.favorites
-    val actions: List<Act> = if (store != 0) {
-        listOf(
+    val share = Act(Icons.Default.Share, tr("Share", "Enviar")) { shareMedia(ctx, listOf(m)) }
+    val favorite = Act(if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, tr("Favorite", "Favorito")) { vm.toggleFavorite(listOf(m.path)) }
+    val delete = Act(Icons.Default.Delete, tr("Delete", "Eliminar")) { vm.delete(listOf(m)) { n -> if (n > 0) list.remove(m) } }
+    val more = Act(Icons.Default.MoreHoriz, tr("More", "Más")) { sheet = "more" }
+    val edit = Act(Icons.Default.Edit, tr("Edit", "Editar")) {
+        if (m.isVideo) openExternal(ctx, m, Intent.ACTION_EDIT, tr("Edit with", "Editar con")) else vm.push(Screen.Editor(m))
+    }
+    val actions: List<Act> = when {
+        store != 0 -> listOf(
             Act(Icons.Default.Restore, tr("Restore", "Restaurar")) { vm.restore(listOf(m), st) { n -> if (n > 0) list.remove(m) } },
             Act(Icons.Default.Delete, tr("Delete", "Eliminar")) { dialog = "delete" }
         )
-    } else listOf(
-        Act(Icons.Default.Share, tr("Share", "Enviar")) { shareMedia(ctx, listOf(m)) },
-        Act(if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, tr("Favorite", "Favorito")) { vm.toggleFavorite(listOf(m.path)) },
-        Act(Icons.Default.Edit, tr("Edit", "Editar")) {
-            if (m.isVideo) openExternal(ctx, m, Intent.ACTION_EDIT, tr("Edit with", "Editar con")) else vm.push(Screen.Editor(m))
-        },
-        Act(Icons.Default.Delete, tr("Delete", "Eliminar")) { vm.delete(listOf(m)) { n -> if (n > 0) list.remove(m) } },
-        Act(Icons.Default.MoreHoriz, tr("More", "Más")) { more = true }
-    )
-    val extras: List<Act> = buildList {
-        add(Act(Icons.Default.Wallpaper, tr("Wallpaper", "Fondo")) { if (m.isVideo) setVideoWallpaper(vm, m) else vm.push(Screen.Wallpaper(m)) })
-        add(Act(Icons.Default.Folder, tr("Sort into", "Guardar en")) { panel = true })
-        add(Act(Icons.Default.VisibilityOff, tr("Hide", "Ocultar")) { vm.hide(listOf(m)) { n -> if (n > 0) list.remove(m) } })
-        add(Act(Icons.Default.Slideshow, tr("Slideshow", "Presentación")) { dialog = "slides" })
-        add(Act(Icons.Default.DriveFileMove, tr("Move to", "Mover a")) { dialog = "move" })
-        add(Act(Icons.Default.ContentCopy, tr("Copy to", "Copiar a")) { dialog = "copy" })
-        add(Act(Icons.Default.Save, tr("Duplicate", "Duplicar")) { vm.saveCopy(m) })
-        if (!m.isVideo) add(Act(Icons.Default.PhotoSizeSelectLarge, tr("Resize", "Tamaño")) { dialog = "resize" })
-        add(Act(Icons.Default.PhotoAlbum, tr("Use as cover", "De portada")) { vm.setCover(m.dir, m.path) })
-        add(Act(Icons.Default.OpenInNew, tr("Open with", "Abrir con")) { openExternal(ctx, m, Intent.ACTION_VIEW, tr("Open with", "Abrir con")) })
-        add(Act(Icons.Default.DriveFileRenameOutline, tr("Rename", "Renombrar")) { dialog = "rename" })
-        add(Act(Icons.Default.Info, tr("Details", "Detalles")) { dialog = "info" })
+        m.isVideo -> listOf(
+            share, favorite,
+            Act(Icons.Default.Speed, if (playback.speed == 1f) tr("Speed", "Velocidad") else speedLabel(playback.speed)) { sheet = "speed" },
+            Act(Icons.Default.PhotoCamera, tr("Capture", "Capturar")) { capture(); interaction++ },
+            delete, more
+        )
+        else -> listOf(share, favorite, edit, delete, more)
+    }
+    val extras: List<Pair<Act, Boolean>> = buildList {
+        fun item(icon: ImageVector, label: String, on: Boolean = false, run: () -> Unit) { add(Act(icon, label, run) to on) }
+        if (m.isVideo) add(edit to false)
+        item(Icons.Default.Wallpaper, tr("Wallpaper", "Fondo")) { if (m.isVideo) setVideoWallpaper(vm, m) else vm.push(Screen.Wallpaper(m)) }
+        if (m.isVideo) {
+            val pinned = m.path in vm.pinnedVideos
+            item(Icons.Default.PushPin, if (pinned) tr("Unpin", "Desfijar") else tr("Pin video", "Fijar video"), pinned) { vm.togglePinVideo(m.path) }
+        }
+        item(Icons.Default.DriveFileMove, tr("Move to", "Mover a")) { panel = true }
+        item(Icons.Default.ContentCopy, tr("Copy to", "Copiar a")) { dialog = "copy" }
+        item(Icons.Default.VisibilityOff, tr("Hide", "Ocultar")) { vm.hide(listOf(m)) { n -> if (n > 0) list.remove(m) } }
+        item(Icons.Default.DriveFileRenameOutline, tr("Rename", "Renombrar")) { dialog = "rename" }
+        item(Icons.Default.Save, tr("Duplicate", "Duplicar")) { vm.saveCopy(m) }
+        if (!m.isVideo) {
+            item(Icons.Default.PhotoSizeSelectLarge, tr("Resize", "Tamaño")) { dialog = "resize" }
+            item(Icons.Default.AutoAwesomeMosaic, tr("Collage", "Unir fotos")) { vm.push(Screen.Collage(listOf(m))) }
+        }
+        if (vm.covers[m.dir] == m.path) item(Icons.Default.PhotoAlbum, tr("Remove cover", "Quitar portada"), true) { vm.removeCover(m.dir) }
+        else item(Icons.Default.PhotoAlbum, tr("Use as cover", "De portada")) { vm.setCover(m.dir, m.path) }
+        if (m.isVideo) {
+            item(Icons.Default.Repeat, tr("Repeat", "Repetir"), playback.repeat) {
+                controller?.let { it.repeatMode = if (playback.repeat) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE }
+            }
+            item(Icons.Default.VolumeOff, tr("Mute", "Silenciar"), playback.muted) { controller?.let { it.volume = if (playback.muted) 1f else 0f } }
+            item(Icons.Default.AspectRatio, tr("Fill screen", "Llenar"), fill) { fill = !fill; zoom.reset() }
+        } else {
+            item(Icons.Default.Slideshow, tr("Slideshow", "Presentación")) { dialog = "slides" }
+        }
+        item(Icons.Default.OpenInNew, tr("Open with", "Abrir con")) { openExternal(ctx, m, Intent.ACTION_VIEW, tr("Open with", "Abrir con")) }
     }
 
-    if (more) BottomSheet({ more = false }) {
-        LazyVerticalGrid(columns = GridCells.Fixed(4), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp)) {
-            gridItems(extras) { a -> ActionButton(Act(a.icon, a.label) { more = false; a.onClick() }) }
+    when (sheet) {
+        "more" -> BottomSheet({ sheet = "" }) {
+            LazyVerticalGrid(columns = GridCells.Fixed(4), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 18.dp)) {
+                gridItems(extras) { (a, on) -> SheetItem(Act(a.icon, a.label) { sheet = ""; a.onClick() }, on) }
+            }
+        }
+        "speed" -> SpeedSheet(playback.speed, { controller?.setPlaybackSpeed(it); sheet = ""; interaction++ }) { sheet = "" }
+        "tracks" -> controller?.let { c ->
+            TracksSheet(
+                c, subtitleSize, { subtitleSize = it; vm.prefs.subtitleSize = it },
+                onLoad = { sheet = ""; pickSubtitle.launch(arrayOf("*/*")) }
+            ) { sheet = "" }
         }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(
             state = pager,
-            userScrollEnabled = !zoomed && !locked,
+            userScrollEnabled = !zoomed && !zoom.zoomed && !locked,
             modifier = Modifier.fillMaxSize(),
             key = { idx -> list.getOrNull(idx)?.path ?: idx.toString() }
         ) { page ->
@@ -300,7 +409,10 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                 if (pm.isVideo) {
                     VideoPage(
                         pm, active = page == pager.currentPage, controller = controller, locked = locked, fill = fill,
-                        onFill = { fill = it }, onTap = { if (slideshow) slideshow = false; videoChrome = !videoChrome }
+                        zoom = zoom, surface = surface,
+                        subtitleScale = when (subtitleSize) { 0 -> 0.75f; 2 -> 1.4f; else -> 1f },
+                        raiseSubtitles = videoChrome && !locked && !vm.inPip,
+                        onTap = { if (slideshow) slideshow = false; videoChrome = !videoChrome }
                     )
                 } else {
                     ZoomableImage(pm, onZoom = { if (page == pager.currentPage) zoomed = it }, onTap = { if (slideshow) slideshow = false; photoChrome = !photoChrome }, onDismiss = { vm.pop() })
@@ -327,18 +439,22 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                 IconButton(onClick = { vm.pop() }) { Icon(Icons.Default.ArrowBack, tr("Back", "Atrás"), tint = Color.White) }
                 Column(Modifier.weight(1f)) {
                     Text(m.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
-                    Text(
-                        SimpleDateFormat(if (Lang.es) "d MMM yyyy · HH:mm" else "MMM d, yyyy · HH:mm", Lang.locale).format(Date(m.date)) +
-                            "  ·  ${pager.currentPage + 1}/${list.size}",
-                        color = Color(0xFFBBBBBB), fontSize = 12.sp, maxLines = 1
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (m.isVideo && (maxOf(m.width, m.height) >= 3840 || minOf(m.width, m.height) >= 2160)) Text(
+                            "4K", color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(4.dp)).background(Color.White).padding(horizontal = 4.dp)
+                        )
+                        Text(
+                            SimpleDateFormat(if (Lang.es) "d MMM yyyy · HH:mm" else "MMM d, yyyy · HH:mm", Lang.locale).format(Date(m.date)) +
+                                "  ·  ${pager.currentPage + 1}/${list.size}",
+                            color = Color(0xFFBBBBBB), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 if (m.isVideo) {
-                    IconButton(onClick = {
-                        activity?.requestedOrientation =
-                            if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                        interaction++
-                    }) { Icon(Icons.Default.ScreenRotation, tr("Rotate", "Girar"), tint = Color.White) }
+                    IconButton(onClick = { sheet = "tracks" }) {
+                        Icon(Icons.Default.ClosedCaption, tr("Subtitles and audio", "Subtítulos y audio"), tint = Color.White)
+                    }
                     if (store != 1) IconButton(onClick = { (activity as? MainActivity)?.enterPip() }) {
                         Icon(Icons.Default.PictureInPictureAlt, tr("Mini player", "Mini pantalla"), tint = Color.White)
                     }
@@ -366,25 +482,57 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (m.isVideo) {
-                    SeekBar(controller, playback) { interaction++ }
-                    val tools: @Composable () -> Unit = {
-                        VideoTools(
-                            controller, playback, fill, { fill = !fill }, { locked = true; videoChrome = false },
-                            onStep = { d -> scope.launch { pager.animateScrollToPage((pager.currentPage + d).coerceIn(0, list.size - 1)); videoChrome = true } },
-                            onFrame = { vm.grabFrame(m, playback.position) }
-                        ) { interaction++ }
+                    val lockButton: @Composable () -> Unit = {
+                        IconButton(onClick = { locked = true; videoChrome = false }) { Icon(Icons.Default.Lock, tr("Lock screen", "Bloquear pantalla"), tint = Color.White) }
                     }
-                    if (landscape) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        tools()
-                        Row { actions.forEach { ActionButton(it) } }
+                    val rotateButton: @Composable () -> Unit = {
+                        IconButton(onClick = {
+                            activity?.requestedOrientation =
+                                if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            interaction++
+                        }) { Icon(Icons.Default.ScreenRotation, tr("Rotate", "Girar"), tint = Color.White) }
+                    }
+                    if (landscape) Row(verticalAlignment = Alignment.CenterVertically) {
+                        lockButton()
+                        Box(Modifier.weight(1f)) { SeekBar(controller, playback) { interaction++ } }
+                        rotateButton()
                     } else {
-                        tools()
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { actions.forEach { ActionButton(it) } }
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            lockButton()
+                            rotateButton()
+                        }
+                        SeekBar(controller, playback) { interaction++ }
                     }
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { actions.forEach { ActionButton(it) } }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    actions.forEach { ActionButton(it, Modifier.weight(1f)) }
                 }
             }
+        }
+
+        // zoom del video: cuánto está acercado, fijar el encuadre o volver
+        if (m.isVideo && zoom.zoomed && !locked && !vm.inPip) Row(
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 78.dp)
+                .clip(CircleShape).background(Color(0xB3000000)).padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(String.format(java.util.Locale.US, "%.1f×", zoom.scale), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            ZoomChip(if (zoom.frozen) tr("Unlock frame", "Soltar encuadre") else tr("Lock frame", "Fijar encuadre"), zoom.frozen) { zoom.frozen = !zoom.frozen }
+            ZoomChip(tr("Reset", "Quitar zoom"), false) { zoom.reset() }
+        }
+
+        if (m.isVideo && resumed != "" && !vm.inPip && !locked) Row(
+            Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = if (controls) 190.dp else 40.dp)
+                .clip(CircleShape).background(Color(0xE6000000)).padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(tr("Resumed at $resumed", "Sigue en $resumed"), color = Color.White, fontSize = 13.sp)
+            ZoomChip(tr("Start over", "Desde el inicio"), false) { controller?.seekTo(0); resumed = "" }
+        }
+
+        if (m.isVideo) {
+            Flash(shot)
+            shot?.let { ShotCard(it, Modifier.align(Alignment.TopStart).statusBarsPadding().displayCutoutPadding().padding(start = 14.dp, top = 76.dp)) }
         }
 
         if (locked && videoChrome && !vm.inPip) {
@@ -404,7 +552,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
             exit = slideOutHorizontally { it }
         ) {
             QuickSortPanel(
-                vm,
+                vm, current = m.dir,
                 onPick = { dir -> vm.move(listOf(m), dir) { n -> if (n > 0) list.remove(m) } },
                 onNew = { dialog = "newfolder" },
                 onClose = { panel = false }
@@ -438,10 +586,6 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
             dialog = ""
             vm.move(listOf(m), vm.folderPath(name)) { n -> if (n > 0) list.remove(m) }
         }
-        "move" -> AlbumPickerDialog(vm, tr("Move to…", "Mover a…"), { dialog = "" }) { dir ->
-            dialog = ""
-            vm.move(listOf(m), dir) { n -> if (n > 0) list.remove(m) }
-        }
         "copy" -> AlbumPickerDialog(vm, tr("Copy to…", "Copiar a…"), { dialog = "" }) { dir ->
             dialog = ""
             vm.copy(listOf(m), dir)
@@ -468,21 +612,54 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
     }
 }
 
+private fun videoItem(m: Media, subtitles: List<MediaItem.SubtitleConfiguration>): MediaItem =
+    MediaItem.Builder().setMediaId(m.uri.toString()).setUri(m.uri)
+        .setSubtitleConfigurations(subtitles)
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(m.name).build()).build()
+
 @Composable
-fun ActionButton(a: Act) {
+fun ActionButton(a: Act, modifier: Modifier = Modifier) {
     Column(
-        Modifier.width(72.dp).clip(RoundedCornerShape(14.dp)).clickable { a.onClick() }.padding(vertical = 6.dp),
+        modifier.clip(RoundedCornerShape(14.dp)).clickable { a.onClick() }.padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(a.icon, a.label, tint = Color.White, modifier = Modifier.size(26.dp))
+        Icon(a.icon, a.label, tint = Color.White, modifier = Modifier.size(25.dp))
         Spacer(Modifier.height(4.dp))
         Text(a.label, color = Color.White, fontSize = 11.sp, maxLines = 1)
     }
 }
 
+/** Opción de la tarjeta "Más", con los colores del tema elegido. */
 @Composable
-fun QuickSortPanel(vm: GalleryVM, onPick: (String) -> Unit, onNew: () -> Unit, onClose: () -> Unit) {
-    val albums = vm.albums
+private fun SheetItem(a: Act, on: Boolean) {
+    Column(
+        Modifier.clip(RoundedCornerShape(18.dp)).clickable { a.onClick() }.padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier.size(54.dp).clip(RoundedCornerShape(20.dp))
+                .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center
+        ) { Icon(a.icon, null, tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) }
+        Text(
+            a.label, Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp), fontSize = 11.sp, maxLines = 2,
+            lineHeight = 13.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun ZoomChip(text: String, on: Boolean, onClick: () -> Unit) {
+    Text(
+        text, color = if (on) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).clip(CircleShape)
+            .background(if (on) Color.White else Color(0x33FFFFFF)).clickable { onClick() }.padding(horizontal = 12.dp, vertical = 8.dp)
+    )
+}
+
+@Composable
+fun QuickSortPanel(vm: GalleryVM, current: String, onPick: (String) -> Unit, onNew: () -> Unit, onClose: () -> Unit) {
+    val albums = vm.albums.filter { it.dir != current }
     Column(
         Modifier
             .width(160.dp)

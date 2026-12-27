@@ -11,9 +11,11 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
+import androidx.compose.runtime.Immutable
 import java.io.File
 import java.security.MessageDigest
 
+@Immutable
 data class Media(
     val id: Long,
     val uri: Uri,
@@ -30,6 +32,7 @@ data class Media(
     val dir: String get() = File(path).parent ?: ""
 }
 
+@Immutable
 data class Album(val dir: String, val name: String, val items: List<Media>, val cover: Media)
 
 class Prefs(ctx: Context) {
@@ -45,8 +48,8 @@ class Prefs(ctx: Context) {
     init {
         // versión 6: todos estrenan el diseño "Cine" (después se puede cambiar en Vista)
         if (int("design", 0) < 6) sp.edit().putInt("design", 6).putInt("viewMode", MODE_CINE).putInt("columns", 3).apply()
-        // versión 7: los colores son nuevos, todos empiezan en "Cine"
-        if (int("design", 0) < 7) sp.edit().putInt("design", 7).putInt("theme", 0).apply()
+        // versión 8: temas nuevos (se empieza en claro) y álbumes nuevos
+        if (int("design", 0) < 8) sp.edit().putInt("design", 8).putInt("theme", 0).putInt("albumMode", 0).apply()
     }
 
     var hero: Boolean get() = bool("hero", true); set(v) = put("hero", v)
@@ -68,7 +71,19 @@ class Prefs(ctx: Context) {
     var gap: Int get() = int("gap", 1); set(v) = put("gap", v)
     var animations: Boolean get() = bool("animations", true); set(v) = put("animations", v)
     var startTab: Int get() = int("startTab", 0); set(v) = put("startTab", v)
-    var topFolders: Boolean get() = bool("topFolders", true); set(v) = put("topFolders", v)
+    /** selector Cine / Cuadros / Mosaico / Lista arriba de las fotos */
+    var showBar: Boolean get() = bool("showBar", true); set(v) = put("showBar", v)
+    /** ya vio la guía de inicio */
+    var toured: Boolean get() = bool("toured", false); set(v) = put("toured", v)
+    /** videos fijados (la carpeta fijada va aparte, en [pinned]) */
+    var pinnedVideos: Set<String> get() = set("pinnedVideos"); set(v) = put("pinnedVideos", v)
+    /** tamaño de los subtítulos: 0 pequeño, 1 normal, 2 grande */
+    var subtitleSize: Int get() = int("subtitleSize", 1); set(v) = put("subtitleSize", v)
+    /** dónde se quedó cada video largo (para seguir viendo) */
+    fun resumeAt(path: String): Long = sp.getLong("resume:$path", 0L)
+    fun setResume(path: String, ms: Long) {
+        sp.edit().apply { if (ms > 0) putLong("resume:$path", ms) else remove("resume:$path") }.apply()
+    }
     /** El PIN también se anota dentro de la carpeta de la bóveda: borrar los datos de la app no la abre. */
     var pinHash: String?
         get() = try { File(Vault.root(), ".pin").takeIf { it.exists() }?.readText()?.trim()?.ifEmpty { null } } catch (e: Exception) { null }
@@ -329,27 +344,33 @@ object Repo {
     }
 
     fun setWallpaper(ctx: Context, bmp: Bitmap, which: Int): Boolean = try {
-        WallpaperManager.getInstance(ctx).setBitmap(bmp, null, true, which) != 0
+        val wm = WallpaperManager.getInstance(ctx)
+        // "Ambas" se pone en dos pasos: hay teléfonos (Huawei entre ellos) que con las dos
+        // señales juntas solo cambian el fondo de inicio y dejan igual la pantalla de bloqueo
+        var ok = true
+        for (flag in intArrayOf(WallpaperManager.FLAG_SYSTEM, WallpaperManager.FLAG_LOCK)) {
+            if (which and flag != 0) ok = wm.setBitmap(bmp, null, true, flag) != 0 && ok
+        }
+        ok
     } catch (e: Exception) {
         android.util.Log.e("ProGallery", "wallpaper", e)
         false
     }
 
     /** Guarda como foto el instante [ms] de un video. */
-    fun grabFrame(ctx: Context, m: Media, ms: Long): Boolean {
+    fun grabFrame(ctx: Context, m: Media, ms: Long): File? {
         val r = android.media.MediaMetadataRetriever()
         return try {
             r.setDataSource(m.path)
             // algunos videos no entregan el cuadro exacto: se toma el más cercano que sí se pueda
             val bmp = r.getFrameAtTime(ms * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST)
                 ?: r.getFrameAtTime(ms * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                ?: return false
+                ?: return null
             val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "ProGallery")
             saveBitmap(ctx, bmp, dir, File(m.path).nameWithoutExtension + "_" + (ms / 1000) + "s", false)
-            true
         } catch (e: Exception) {
             android.util.Log.e("ProGallery", "frame", e)
-            false
+            null
         } finally {
             r.release()
         }

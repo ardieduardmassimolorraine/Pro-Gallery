@@ -51,19 +51,10 @@ const val MODE_BIG = 3
 /** "Cine": cuadrícula con una foto grande cada tanto */
 const val MODE_CINE = 4
 
-/** botones que van sobre la foto de portada */
-const val HERO_SEARCH = 0
-const val HERO_ORGANIZE = 1
-const val HERO_VIEW = 2
-const val HERO_SETTINGS = 3
-/** mantener presionado el título: la bóveda */
-const val HERO_VAULT = 4
-
 /** Aspecto de la cuadrícula elegido en Ajustes. */
 data class GridLook(val corner: Int = 1, val gap: Int = 1, val animations: Boolean = true, val sizes: Boolean = false)
 
 private sealed class Entry {
-    class Folders(val list: List<Album>) : Entry()
     class Header(val title: String, val from: Int, var count: Int) : Entry()
     class Item(val m: Media, val index: Int) : Entry()
     /** una foto grande (2×2) y las pequeñas que la acompañan: from = la grande */
@@ -126,7 +117,7 @@ private fun View.pressFeedback() {
 }
 
 /** Celda cuadrada o proporcional (mosaico). */
-private open class ThumbCell(ctx: Context) : FrameLayout(ctx) {
+private open class ThumbCell(ctx: Context, card: Int) : FrameLayout(ctx) {
     var ratio = 1f
     val image = ImageView(ctx)
     private val badge = TextView(ctx)
@@ -139,7 +130,7 @@ private open class ThumbCell(ctx: Context) : FrameLayout(ctx) {
     init {
         round(dp(10f))
         pressFeedback()
-        setBackgroundColor(0xFF17171A.toInt())
+        setBackgroundColor(card)
         image.scaleType = ImageView.ScaleType.CENTER_CROP
         addView(image, LayoutParams(-1, -1))
         veil.setBackgroundColor(0x55000000)
@@ -185,8 +176,8 @@ private open class ThumbCell(ctx: Context) : FrameLayout(ctx) {
 }
 
 /** Tarjeta grande para la pestaña de videos. */
-private class BigCell(ctx: Context) : FrameLayout(ctx) {
-    val thumb = ThumbCell(ctx)
+private class BigCell(ctx: Context, card: Int) : FrameLayout(ctx) {
+    val thumb = ThumbCell(ctx, card)
     private val title = TextView(ctx)
     private val sub = TextView(ctx)
     private val play = TextView(ctx)
@@ -220,8 +211,8 @@ private class BigCell(ctx: Context) : FrameLayout(ctx) {
     }
 }
 
-private class ListRow(ctx: Context) : LinearLayout(ctx) {
-    val thumb = ThumbCell(ctx)
+private class ListRow(ctx: Context, p: Palette) : LinearLayout(ctx) {
+    val thumb = ThumbCell(ctx, p.card)
     val title = TextView(ctx)
     val sub = TextView(ctx)
 
@@ -231,15 +222,15 @@ private class ListRow(ctx: Context) : LinearLayout(ctx) {
         setPadding(dp(8f), dp(5f), dp(8f), dp(5f))
         addView(thumb, LayoutParams(dp(68f), -2))
         val col = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(dp(14f), 0, 0, 0) }
-        title.apply { setTextColor(0xFFF7F2F4.toInt()); textSize = 15f; maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE }
-        sub.apply { setTextColor(0xFFA99FA4.toInt()); textSize = 12f; maxLines = 1 }
+        title.apply { setTextColor(p.ink); textSize = 15f; maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE }
+        sub.apply { setTextColor(p.muted); textSize = 12f; maxLines = 1 }
         col.addView(title); col.addView(sub)
         addView(col, LayoutParams(0, -2, 1f))
     }
 }
 
 /** Foto grande de 2×2 con las pequeñas a un lado, alineada con las columnas normales. */
-private class FeatureCell(ctx: Context) : ViewGroup(ctx) {
+private class FeatureCell(ctx: Context, private val card: Int) : ViewGroup(ctx) {
     var columns = 3
     var bigRight = false
     var inset = 0
@@ -248,7 +239,7 @@ private class FeatureCell(ctx: Context) : ViewGroup(ctx) {
 
     fun setup(newColumns: Int, count: Int, right: Boolean, gap: Int, make: (ThumbCell) -> Unit) {
         columns = newColumns; bigRight = right; inset = gap
-        while (cells.size < count) ThumbCell(context).also { make(it); cells.add(it); addView(it) }
+        while (cells.size < count) ThumbCell(context, card).also { make(it); cells.add(it); addView(it) }
         cells.forEachIndexed { i, c -> c.visibility = if (i < count) View.VISIBLE else View.GONE }
         requestLayout()
     }
@@ -291,72 +282,43 @@ private class FeatureCell(ctx: Context) : ViewGroup(ctx) {
     }
 }
 
-/** Oscurece arriba y abajo de la portada para que se lean las letras. */
+/** Oscurece la parte de abajo de la portada para que se lean las letras. */
 private class Shade(ctx: Context) : View(ctx) {
     private val paint = Paint()
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         paint.shader = LinearGradient(
             0f, 0f, 0f, h.toFloat(),
-            intArrayOf(0x99000000.toInt(), 0x00000000, 0x00000000, 0xFF000000.toInt()),
-            floatArrayOf(0f, 0.3f, 0.52f, 1f), Shader.TileMode.CLAMP
+            intArrayOf(0x00000000, 0x00000000, 0xD9000000.toInt()),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
         )
     }
     override fun onDraw(c: Canvas) = c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
 }
 
-/** La foto más reciente a lo grande, con el nombre de la app y los botones encima. */
-private class HeroCell(ctx: Context, onAction: (Int) -> Unit) : FrameLayout(ctx) {
+/** La foto más reciente a lo grande, en una tarjeta. */
+private class HeroCell(ctx: Context, card: Int) : FrameLayout(ctx) {
     val image = ImageView(ctx)
     private val veil = View(ctx)
-    private val top = LinearLayout(ctx)
-    private val brand = TextView(ctx)
     private val title = TextView(ctx)
     private val sub = TextView(ctx)
     private val play = TextView(ctx)
     private val check = TextView(ctx)
 
     init {
-        setBackgroundColor(0xFF121214.toInt())
+        round(dp(28f))
+        pressFeedback()
+        setBackgroundColor(card)
         image.scaleType = ImageView.ScaleType.CENTER_CROP
         addView(image, LayoutParams(-1, -1))
         addView(Shade(ctx), LayoutParams(-1, -1))
         veil.setBackgroundColor(0x55000000)
         addView(veil, LayoutParams(-1, -1))
 
-        top.orientation = LinearLayout.HORIZONTAL
-        top.gravity = Gravity.CENTER_VERTICAL
-        brand.apply {
-            text = "PRO GALLERY"; setTextColor(Color.WHITE); maxLines = 1; letterSpacing = 0.14f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD); setShadowLayer(8f, 0f, 1f, 0x99000000.toInt())
-            gravity = Gravity.CENTER_VERTICAL
-            setAutoSizeTextTypeUniformWithConfiguration(10, 19, 1, TypedValue.COMPLEX_UNIT_SP)
-        }
-        // la entrada a la bóveda, a la vista de nadie
-        brand.setOnLongClickListener { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onAction(HERO_VAULT); true }
-        top.addView(brand, LinearLayout.LayoutParams(0, dp(30f), 1f))
-        listOf(
-            Triple(R.drawable.ic_search, tr("Search", "Buscar"), HERO_SEARCH),
-            Triple(R.drawable.ic_organize, tr("Organize", "Organizar"), HERO_ORGANIZE),
-            Triple(R.drawable.ic_view, tr("View", "Vista"), HERO_VIEW),
-            Triple(R.drawable.ic_settings, tr("Settings", "Ajustes"), HERO_SETTINGS)
-        ).forEach { (icon, label, action) ->
-            val b = ImageView(ctx).apply {
-                setImageResource(icon); scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setPadding(dp(9f), dp(9f), dp(9f), dp(9f))
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x73000000) }
-                contentDescription = label
-                pressFeedback()
-                setOnClickListener { onAction(action) }
-            }
-            top.addView(b, LinearLayout.LayoutParams(dp(40f), dp(40f)).apply { marginStart = dp(5f) })
-        }
-        addView(top, LayoutParams(-1, -2, Gravity.TOP).apply { setMargins(dp(18f), dp(8f), dp(12f), 0) })
-
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        title.apply { setTextColor(Color.WHITE); textSize = 34f; typeface = Typeface.create("sans-serif", Typeface.BOLD); maxLines = 1; includeFontPadding = false }
-        sub.apply { setTextColor(0xFFD8D8DC.toInt()); textSize = 14f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(5f), 0, 0) }
+        title.apply { setTextColor(Color.WHITE); textSize = 30f; typeface = Typeface.create("sans-serif", Typeface.BOLD); maxLines = 1; includeFontPadding = false }
+        sub.apply { setTextColor(0xFFE4E4E8.toInt()); textSize = 13f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(5f), 0, 0) }
         col.addView(title); col.addView(sub)
-        addView(col, LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(20f), 0, dp(52f), dp(6f)) })
+        addView(col, LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(20f), 0, dp(52f), dp(18f)) })
 
         play.apply {
             text = "▶"; gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 22f
@@ -364,17 +326,16 @@ private class HeroCell(ctx: Context, onAction: (Int) -> Unit) : FrameLayout(ctx)
         }
         addView(play, LayoutParams(dp(66f), dp(66f), Gravity.CENTER))
         check.apply { gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 15f; typeface = Typeface.DEFAULT_BOLD }
-        addView(check, LayoutParams(dp(30f), dp(30f), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(14f), dp(12f)) })
+        addView(check, LayoutParams(dp(30f), dp(30f), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(16f), dp(20f)) })
     }
 
-    fun bind(m: Media, heading: String, detail: String, topInset: Int) {
-        (top.layoutParams as LayoutParams).topMargin = topInset + dp(8f)
+    fun bind(m: Media, heading: String, detail: String) {
         title.text = heading
         sub.text = detail
-        contentDescription = m.name
+        contentDescription = "portada " + m.name
         play.visibility = if (m.isVideo) View.VISIBLE else View.GONE
         Glide.with(image).load(modelOf(m))
-            .override(1080, 1188)
+            .override(1080, 1080)
             .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
             .signature(ObjectKey("${m.path}:${m.size}:${m.date}"))
             .centerCrop()
@@ -396,7 +357,7 @@ private class HeroCell(ctx: Context, onAction: (Int) -> Unit) : FrameLayout(ctx)
     override fun onMeasure(w: Int, h: Int) {
         val width = MeasureSpec.getSize(w)
         val screen = resources.displayMetrics.heightPixels
-        val height = minOf((width * 1.05f).toInt(), (screen * 0.47f).toInt()).coerceAtLeast(dp(230f))
+        val height = minOf((width * 0.92f).toInt(), (screen * 0.42f).toInt()).coerceAtLeast(dp(210f))
         super.onMeasure(w, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 }
@@ -410,27 +371,23 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
     var onOpen: (Int) -> Unit = {}
     var onSelect: (Set<String>) -> Unit = {}
     var onColumns: (Int) -> Unit = {}
-    var onFolder: (Album) -> Unit = {}
-    var onFolderMenu: (Album) -> Unit = {}
-    var onHero: (Int) -> Unit = {}
     /** deslizar en horizontal cambia de sección: +1 siguiente, -1 anterior */
     var onSwipe: ((Int) -> Unit)? = null
     /** en modo "elegir", un toque ya selecciona */
     var picking = false
     private var look = GridLook()
-    var accent: Int = 0xFFFF2D4F.toInt()
+    /** colores del tema: se ponen antes de mostrar nada */
+    var palette = paletteOf(0)
+    private val accent: Int get() = palette.accent
 
     private var entries: List<Entry> = emptyList()
     private var media: List<Media> = emptyList()
-    private var folders: List<Album> = emptyList()
     private var selected: Set<String> = emptySet()
     private var favorites: Set<String> = emptySet()
     private var mode = -1
     private var columns = 3
     private var headers = true
     private var hero = false
-    private var topInset = 0
-    private var pinned: Set<String> = emptySet()
     private var hasTop = false
     private val topContent = mutableStateOf<(@Composable () -> Unit)?>(null)
 
@@ -458,7 +415,7 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
             // solo avanza si el dedo va hacia ese borde: pasar de lado cerca del borde no mueve la lista
             if (dragMoved) {
                 val down = lastY > list.height - dp(140f) && lastY - pressY > dp(28f)
-                val up = lastY < dp(96f) + topInset && pressY - lastY > dp(28f)
+                val up = lastY < dp(96f) && pressY - lastY > dp(28f)
                 val dy = if (down) dp(10f) else if (up) -dp(10f) else 0
                 if (dy != 0) { list.scrollBy(0, dy); extendSelection(lastX, lastY) }
             }
@@ -494,7 +451,6 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
     private val adapter = object : RecyclerView.Adapter<Holder>() {
         override fun getItemCount() = entries.size
         override fun getItemViewType(position: Int) = when (entries[position]) {
-            is Entry.Folders -> 3
             is Entry.Header -> 0
             is Entry.Feature -> 5
             is Entry.Hero -> 6
@@ -505,19 +461,18 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
         override fun onCreateViewHolder(parent: ViewGroup, type: Int): Holder {
             val v: View = when (type) {
                 0 -> TextView(context).apply {
-                    setTextColor(0xFFF5F5F7.toInt()); textSize = 17f
+                    setTextColor(palette.ink); textSize = 17f
                     typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     setPadding(dp(10f), dp(22f), dp(10f), dp(9f))
                 }
-                1 -> ThumbCell(context)
-                2 -> ListRow(context)
-                4 -> BigCell(context)
-                5 -> FeatureCell(context)
-                6 -> HeroCell(context) { onHero(it) }
-                7 -> ComposeView(context).apply { setContent { topContent.value?.invoke() } }
-                else -> foldersView()
+                1 -> ThumbCell(context, palette.card)
+                2 -> ListRow(context, palette)
+                4 -> BigCell(context, palette.card)
+                5 -> FeatureCell(context, palette.card)
+                6 -> HeroCell(context, palette.card)
+                else -> ComposeView(context).apply { setContent { topContent.value?.invoke() } }
             }
-            if (type != 3) v.layoutParams = RecyclerView.LayoutParams(-1, -2)
+            v.layoutParams = RecyclerView.LayoutParams(-1, -2)
             val h = Holder(v)
             if (type == 1 || type == 2 || type == 4) {
                 v.setOnClickListener {
@@ -552,12 +507,11 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
             val selecting = picking || selected.isNotEmpty()
             when (e) {
                 is Entry.Header -> (h.itemView as TextView).text = e.title
-                is Entry.Folders -> bindFolders(h.itemView as RecyclerView, e.list)
                 is Entry.Top -> {}
                 is Entry.Hero -> {
                     val cell = h.itemView as HeroCell
                     val m = media[0]
-                    cell.bind(m, e.title, e.subtitle, topInset)
+                    cell.bind(m, e.title, e.subtitle)
                     cell.select(selecting, m.path in selected, accent)
                 }
                 is Entry.Feature -> {
@@ -640,6 +594,7 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
             override fun getItemOffsets(out: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
                 if (view is ThumbCell) { val g = gapPx(); out.set(g, g, g, g) }
                 else if (view is BigCell) { out.set(dp(6f), dp(6f), dp(6f), dp(6f)) }
+                else if (view is HeroCell) { out.set(dp(6f), dp(2f), dp(6f), dp(4f)) }
             }
         })
         val pinch = ScaleGestureDetector(ctx, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -690,6 +645,8 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
         })
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                // mientras se desliza, el repaso de fotos en segundo plano espera
+                ImageIndex.touched()
                 scroller.wake()
                 preload(dy >= 0)
             }
@@ -702,16 +659,20 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
 
     /** Pide por adelantado las miniaturas que vienen, para que al llegar ya estén. */
     private fun preload(down: Boolean) {
-        if (mode == MODE_BIG || media.isEmpty()) return
+        if (media.isEmpty()) return
         val pos = if (down) lastVisible() else firstVisible()
         val entry = entries.getOrNull(pos) ?: return
         val index = when (entry) { is Entry.Item -> entry.index; is Entry.Feature -> entry.from; is Entry.Header -> entry.from; else -> return }
         val bucket = index / 12
         if (bucket == preloadedFrom) return
         preloadedFrom = bucket
-        val range = if (down) (index + 1)..minOf(index + 30, media.size - 1) else maxOf(index - 30, 0) until index
+        val ahead = if (mode == MODE_BIG) 14 else 30
+        val range = if (down) (index + 1)..minOf(index + ahead, media.size - 1) else maxOf(index - ahead, 0) until index
         val rm = Glide.with(this)
-        for (i in range) thumbRequest(rm, media[i], THUMB, THUMB).preload(THUMB, THUMB)
+        // las tarjetas de video usan otro tamaño de miniatura
+        val w = if (mode != MODE_BIG) THUMB else if (columns == 1) 512 else 360
+        val h = if (mode != MODE_BIG) THUMB else if (columns == 1) 384 else 522
+        for (i in range) thumbRequest(rm, media[i], w, h).preload(w, h)
     }
 
     private fun lastVisible(): Int = when (val l = list.layoutManager) {
@@ -740,67 +701,6 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
         if (next != selected) onSelect(next)
     }
 
-    private fun foldersView(): RecyclerView = RecyclerView(context).apply {
-        layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
-        layoutParams = RecyclerView.LayoutParams(-1, -2)
-        setPadding(dp(10f), dp(12f), dp(10f), dp(14f))
-        clipToPadding = false
-        itemAnimator = null
-        isNestedScrollingEnabled = false
-        tag = "folders"
-    }
-
-    private fun bindFolders(rv: RecyclerView, data: List<Album>) {
-        rv.adapter = object : RecyclerView.Adapter<Holder>() {
-            override fun getItemCount() = data.size
-            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-                val item = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    layoutParams = RecyclerView.LayoutParams(dp(86f), -2)
-                    pressFeedback()
-                }
-                val circle = FrameLayout(context)
-                circle.addView(ImageView(context).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    setBackgroundColor(0xFF17171A.toInt())
-                    outlineProvider = object : ViewOutlineProvider() {
-                        override fun getOutline(view: View, outline: Outline) = outline.setOval(0, 0, view.width, view.height)
-                    }
-                    clipToOutline = true
-                }, LayoutParams(dp(74f), dp(74f)))
-                circle.addView(ImageView(context).apply {
-                    setImageResource(R.drawable.ic_pin)
-                    setPadding(dp(4f), dp(4f), dp(4f), dp(4f))
-                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE); setStroke(dp(2f), Color.BLACK) }
-                }, LayoutParams(dp(24f), dp(24f), Gravity.BOTTOM or Gravity.END))
-                item.addView(circle, LinearLayout.LayoutParams(dp(74f), dp(74f)))
-                item.addView(TextView(context).apply {
-                    setTextColor(0xFFE4E4E8.toInt()); textSize = 12f; maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER
-                    setPadding(dp(3f), dp(7f), dp(3f), 0)
-                }, LinearLayout.LayoutParams(-1, -2))
-                return Holder(item)
-            }
-
-            override fun onBindViewHolder(h: Holder, position: Int) {
-                val item = h.itemView as LinearLayout
-                val a = data[position]
-                val circle = item.getChildAt(0) as FrameLayout
-                (circle.getChildAt(0) as ImageView).loadThumb(a.cover)
-                circle.getChildAt(1).visibility = if (a.dir in pinned) View.VISIBLE else View.GONE
-                (item.getChildAt(1) as TextView).text = a.name
-                item.contentDescription = "folder " + a.name
-                item.setOnClickListener { onFolder(a) }
-                item.setOnLongClickListener {
-                    it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    onFolderMenu(a)
-                    true
-                }
-            }
-        }
-    }
-
     // ---- deslizar en horizontal para cambiar de sección ----
     private var downX = 0f
     private var downY = 0f
@@ -811,8 +711,7 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = e.x; downY = e.y; swiping = false
-                val under = list.findChildViewUnder(e.x, e.y)
-                canSwipe = onSwipe != null && under?.tag != "folders" && e.x < width - dp(34f)
+                canSwipe = onSwipe != null && e.x < width - dp(34f)
             }
             MotionEvent.ACTION_POINTER_DOWN -> canSwipe = false
             MotionEvent.ACTION_MOVE -> {
@@ -840,31 +739,29 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
 
     fun show(
         newMedia: List<Media>, newMode: Int, newColumns: Int, newHeaders: Boolean,
-        newSelected: Set<String>, newFavorites: Set<String>, newFolders: List<Album>, newLook: GridLook,
-        newPinned: Set<String> = emptySet(), newHero: Boolean = false, newInset: Int = 0
+        newSelected: Set<String>, newFavorites: Set<String>, newLook: GridLook, newHero: Boolean = false
     ) {
         val newTop = topRef != null
-        val sameFolders = newFolders.size == folders.size && newFolders.indices.all { newFolders[it].dir == folders[it].dir }
-        val rebuild = newMedia !== media || newHeaders != headers || !sameFolders || newMode != mode || newHero != hero || newTop != hasTop ||
+        val rebuild = newMedia !== media || newHeaders != headers || newMode != mode || newHero != hero || newTop != hasTop ||
             (newMode == MODE_CINE && newColumns != columns)
         val relayout = newMode != mode || newColumns != columns
-        val restyle = newFavorites != favorites || newLook != look || newPinned != pinned || newInset != topInset
+        val restyle = newFavorites != favorites || newLook != look
         val selChanged = newSelected != selected
         val first = mode < 0
         // al cambiar de diseño se vuelve a la misma foto, aunque cambie su posición en la lista
         val keepIndex = if (relayout && !first) mediaIndexAt(firstVisible()) else -1
-        media = newMedia; headers = newHeaders; folders = newFolders
+        media = newMedia; headers = newHeaders
         selected = newSelected; favorites = newFavorites; look = newLook
-        pinned = newPinned; hero = newHero; topInset = newInset
+        hero = newHero
         mode = newMode; columns = newColumns; hasTop = newTop
         if (rebuild) entries = build()
         if (relayout) applyLayout(if (keepIndex > 0) positionOf(keepIndex) else 0)
         if (rebuild || relayout || restyle) { list.invalidateItemDecorations(); adapter.notifyDataSetChanged() }
         else if (selChanged) adapter.notifyItemRangeChanged(0, entries.size, "sel")
+        // aparecer suave, sin subir desde abajo
         if (first && look.animations) {
             list.alpha = 0f
-            list.translationY = dp(24f).toFloat()
-            list.animate().alpha(1f).translationY(0f).setDuration(220).start()
+            list.animate().alpha(1f).setDuration(160).start()
         }
         scroller.invalidate()
     }
@@ -894,6 +791,7 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
         }
         var heroDay = -1
         val start = if (hero && media.isNotEmpty()) 1 else 0
+        if (hasTop) out.add(Entry.Top)
         if (start == 1) {
             heroDay = dayOf(0)
             var n = 1
@@ -907,8 +805,6 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
             val (title, sub) = titles.hero(cal, count)
             out.add(Entry.Hero(title, sub))
         }
-        if (hasTop) out.add(Entry.Top)
-        if (folders.isNotEmpty()) out.add(Entry.Folders(folders))
 
         var bigRight = false
         fun addItems(from: Int, until: Int) { for (i in from until until) out.add(Entry.Item(media[i], i)) }
@@ -982,10 +878,9 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
             invalidate()
         }
 
-        // empieza debajo de los botones de la portada: antes les robaba el toque
-        private fun trackTop() = (topInset + dp(72f)).toFloat()
+        private fun trackTop() = dp(8f).toFloat()
 
-        private fun showing() = media.size > 60 && (dragging || System.currentTimeMillis() < visibleUntil) && !(hero && firstVisible() == 0)
+        private fun showing() = media.size > 60 && (dragging || System.currentTimeMillis() < visibleUntil)
 
         private fun thumbTop(): Float {
             val total = (list.computeVerticalScrollRange() - list.computeVerticalScrollExtent()).coerceAtLeast(1)

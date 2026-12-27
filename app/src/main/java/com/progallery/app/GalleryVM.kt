@@ -35,6 +35,8 @@ sealed interface Screen {
     data class VaultPick(val uid: Long = System.nanoTime()) : Screen { override val key: String get() = "vaultpick:$uid" }
     data object Storage : Screen { override val key = "storage" }
     data object Trash : Screen { override val key = "trash" }
+    /** unir fotos en una sola */
+    data class Collage(val items: List<Media>, val uid: Long = System.nanoTime()) : Screen { override val key: String get() = "collage:$uid" }
     data object Settings : Screen { override val key = "settings" }
 }
 
@@ -106,7 +108,14 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
         private set
     var startTab by mutableIntStateOf(prefs.startTab)
         private set
-    var topFolders by mutableStateOf(prefs.topFolders)
+    var showBar by mutableStateOf(prefs.showBar)
+        private set
+    var toured by mutableStateOf(prefs.toured)
+        private set
+    var pinnedVideos by mutableStateOf(prefs.pinnedVideos)
+        private set
+    /** carpeta -> foto elegida como portada */
+    var covers by mutableStateOf(prefs.covers)
         private set
     var hero by mutableStateOf(prefs.hero)
         private set
@@ -116,6 +125,8 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
     var vaultUnlocked by mutableStateOf(false)
     var inPip by mutableStateOf(false)
     var pipEligible by mutableStateOf(false)
+    /** ancho/alto del video que se está viendo, para la mini pantalla */
+    var pipAspect = 16f / 9f
     var toast by mutableStateOf<String?>(null)
     var onBackground: (() -> Unit)? = null
 
@@ -144,9 +155,6 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
         push(Screen.AlbumView(dir))
     }
 
-    /** Carpetas de acceso rápido: fijadas primero, luego las que más abres. */
-    fun frequentAlbums(): List<Album> = foldersByUse().take(10)
-
     fun foldersByUse(): List<Album> =
         albums.sortedWith(
             compareByDescending<Album> { it.dir in pinned }
@@ -168,9 +176,28 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
     fun updateFingerprint(v: Boolean) { fingerprint = v; prefs.fingerprint = v }
 
     fun setCover(dir: String, path: String) {
-        prefs.covers = prefs.covers + (dir to path)
-        albums = buildAlbums(all, pinned, prefs.covers)
+        covers = covers + (dir to path)
+        prefs.covers = covers
+        albums = buildAlbums(all, pinned, covers)
         toast = tr("Folder cover updated", "Portada de la carpeta cambiada")
+    }
+    /** vuelve a la portada automática (la foto más reciente) */
+    fun removeCover(dir: String) {
+        covers = covers - dir
+        prefs.covers = covers
+        albums = buildAlbums(all, pinned, covers)
+        toast = tr("Cover removed: automatic again", "Portada quitada: vuelve la automática")
+    }
+    fun togglePinVideo(path: String) {
+        pinnedVideos = if (path in pinnedVideos) pinnedVideos - path else pinnedVideos + path
+        prefs.pinnedVideos = pinnedVideos
+    }
+    /** fija (o suelta, si ya lo estaban todos) los videos elegidos */
+    fun pinVideos(paths: Collection<String>) {
+        val all = paths.all { it in pinnedVideos }
+        pinnedVideos = if (all) pinnedVideos - paths.toSet() else pinnedVideos + paths
+        prefs.pinnedVideos = pinnedVideos
+        toast = if (all) tr("Unpinned", "Ya no está fijado") else tr("Pinned in Videos", "Fijado en Videos")
     }
     fun updateSort(by: Int, desc: Boolean) { sortBy = by; sortDesc = desc; prefs.sortBy = by; prefs.sortDesc = desc }
     fun updateBgPlay(v: Boolean) { bgPlay = v; prefs.bgPlay = v }
@@ -178,13 +205,15 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
     fun updateGap(v: Int) { gap = v; prefs.gap = v }
     fun updateAnimations(v: Boolean) { animations = v; prefs.animations = v }
     fun updateStartTab(v: Int) { startTab = v; prefs.startTab = v }
-    fun updateTopFolders(v: Boolean) { topFolders = v; prefs.topFolders = v }
+    fun updateShowBar(v: Boolean) { showBar = v; prefs.showBar = v }
+    fun finishTour() { toured = true; prefs.toured = true }
+    fun showTour() { toured = false }
     fun updateHero(v: Boolean) { hero = v; prefs.hero = v }
 
     fun togglePin(dir: String) {
         pinned = if (dir in pinned) pinned - dir else pinned + dir
         prefs.pinned = pinned
-        albums = buildAlbums(all, pinned, prefs.covers)
+        albums = buildAlbums(all, pinned, covers)
     }
 
     fun toggleFavorite(paths: List<String>) {
@@ -192,10 +221,16 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
         prefs.favorites = favorites
     }
 
+    /** si el archivo cambia de sitio o de nombre, sigue siendo favorito, fijado y portada */
     private fun moveFavorite(old: String, new: String) {
-        if (old !in favorites) return
-        favorites = favorites - old + new
-        prefs.favorites = favorites
+        if (old in favorites) {
+            favorites = favorites - old + new
+            prefs.favorites = favorites
+        }
+        if (old in pinnedVideos) {
+            pinnedVideos = pinnedVideos - old + new
+            prefs.pinnedVideos = pinnedVideos
+        }
     }
 
     fun setPin(pin: String) {
@@ -280,7 +315,7 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
                 }
                 var a = try { Repo.load(ctx) } catch (e: Exception) { emptyList() }
                 // la comparación y el agrupado se hacen aquí para no trabar la pantalla
-                val albums = if (a == old) { a = old; null } else buildAlbums(a, pins, prefs.covers)
+                val albums = if (a == old) { a = old; null } else buildAlbums(a, pins, covers)
                 val v = try { Vault.list() } catch (e: Exception) { emptyList() }
                 val t = try { Trash.list() } catch (e: Exception) { emptyList() }
                 Loaded(a, v, t, albums ?: emptyList())
@@ -302,7 +337,7 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
         all = all.filter { it.path !in s }
         vault = vault.filter { it.path !in s }
         trash = trash.filter { it.path !in s }
-        albums = buildAlbums(all, pinned, prefs.covers)
+        albums = buildAlbums(all, pinned, covers)
     }
 
     private fun op(ok: (Int) -> String, drop: List<Media>, work: () -> Int, done: (Int) -> Unit = {}) {
@@ -342,8 +377,14 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
     fun resize(m: Media, w: Int, h: Int) = op({ tr("Copy saved at $w × $h", "Copia guardada de $w × $h") }, emptyList(), { Repo.resize(ctx, m, w, h); 1 })
     fun wallpaper(bmp: android.graphics.Bitmap, which: Int, done: (Int) -> Unit) =
         op({ tr("Wallpaper updated", "Fondo de pantalla actualizado") }, emptyList(), { if (Repo.setWallpaper(ctx, bmp, which)) 1 else -1 }, done)
-    fun grabFrame(m: Media, ms: Long) =
-        op({ tr("Frame saved in Pictures/ProGallery", "Fotograma guardado en Pictures/ProGallery") }, emptyList(), { if (Repo.grabFrame(ctx, m, ms)) 1 else -1 })
+    /** guarda el cuadro y entrega el archivo creado (null si no se pudo) */
+    fun grabFrame(m: Media, ms: Long, done: (File?) -> Unit) {
+        viewModelScope.launch {
+            val f = withContext(Dispatchers.IO) { try { Repo.grabFrame(ctx, m, ms) } catch (e: Exception) { null } }
+            done(f)
+            if (f != null) refresh()
+        }
+    }
 
     fun renameMany(l: List<Media>, base: String, done: (Int) -> Unit = {}) = op({ tr("$it renamed", "$it renombrados") }, emptyList(), {
         var n = 0

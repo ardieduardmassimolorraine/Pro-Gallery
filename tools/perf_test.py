@@ -51,6 +51,9 @@ def tap(p):
         return lambda: None
     return lambda: sh(f"input tap {p[0]} {p[1]}")
 measure("abrir app", lambda: sh(f"am start -n {PKG}/.MainActivity"), 20)
+# la guía de la primera vez
+p = find("Skip", "Saltar")
+if p: sh(f"input tap {p[0]} {p[1]}"); time.sleep(8)
 def volver_al_inicio():
     for _ in range(3):
         if find("Buscar", "Search"): return

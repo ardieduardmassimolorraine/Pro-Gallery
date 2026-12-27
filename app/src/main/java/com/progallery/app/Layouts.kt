@@ -35,33 +35,33 @@ val PHOTO_LAYOUTS = listOf(
 
 const val VIDEO_STAGE = 0
 const val VIDEO_POSTERS = 1
-const val VIDEO_WIDE = 2
+/** cuadrícula "Cine", como en las fotos */
+const val VIDEO_CINE = 2
 const val VIDEO_LIST = 3
 val VIDEO_LAYOUTS = listOf(
     LayoutOption(VIDEO_STAGE, "Stage", "Estreno", Icons.Default.Theaters),
     LayoutOption(VIDEO_POSTERS, "Posters", "Pósters", Icons.Default.ViewModule),
-    LayoutOption(VIDEO_WIDE, "Wide", "Anchos", Icons.Default.ViewAgenda),
+    LayoutOption(VIDEO_CINE, "Cinema", "Cine", Icons.Default.ViewQuilt),
     LayoutOption(VIDEO_LIST, "List", "Lista", Icons.Default.ViewList)
 )
 
-const val ALBUM_CARDS = 0
+/** "Cine": los fijados en grande y el resto como mosaicos de tres fotos */
+const val ALBUM_CINE = 0
 const val ALBUM_COVERS = 1
-const val ALBUM_CIRCLES = 2
 const val ALBUM_LIST = 3
 val ALBUM_LAYOUTS = listOf(
-    LayoutOption(ALBUM_CARDS, "Cards", "Tarjetas", Icons.Default.GridView),
-    LayoutOption(ALBUM_COVERS, "Covers", "Portadas", Icons.Default.PhotoAlbum),
-    LayoutOption(ALBUM_CIRCLES, "Circles", "Círculos", Icons.Default.Lens),
+    LayoutOption(ALBUM_CINE, "Cinema", "Cine", Icons.Default.ViewQuilt),
+    LayoutOption(ALBUM_COVERS, "Covers", "Portadas", Icons.Default.GridView),
     LayoutOption(ALBUM_LIST, "List", "Lista", Icons.Default.ViewList)
 )
 
 /** Fila de opciones siempre a la vista: un toque cambia y se ve cuál está puesta. */
 @Composable
 fun Segments(options: List<LayoutOption>, selected: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, tag: String = "") {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x17FFFFFF)).padding(4.dp)) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(4.dp)) {
         options.forEach { o ->
             val on = o.value == selected
-            val tint = if (on) MaterialTheme.colorScheme.onPrimary else Color(0xFFC9C9CF)
+            val tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                     .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)

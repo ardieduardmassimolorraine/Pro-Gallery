@@ -48,6 +48,11 @@ fun AppRoot(vm: GalleryVM, onRequestAccess: () -> Unit) {
         PermissionScreen(onRequestAccess)
         return
     }
+    // la primera vez se muestra todo lo que se puede hacer
+    if (!vm.toured) {
+        TourScreen(vm)
+        return
+    }
     BackHandler(enabled = vm.stack.size > 1) { vm.pop() }
 
     val holder = rememberSaveableStateHolder()
@@ -77,6 +82,7 @@ fun AppRoot(vm: GalleryVM, onRequestAccess: () -> Unit) {
                 is Screen.Wallpaper -> WallpaperScreen(vm, s.media)
                 is Screen.Duplicates -> DuplicatesScreen(vm)
                 is Screen.Connect -> ConnectScreen(vm)
+                is Screen.Collage -> CollageScreen(vm, s.items)
             }
         }
     }

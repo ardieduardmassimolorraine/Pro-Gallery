@@ -105,6 +105,9 @@ object ImageIndex {
     var done by mutableIntStateOf(0)
         private set
     private var loaded = false
+    @Volatile private var lastTouch = 0L
+    /** el usuario está deslizando: el repaso se hace a un lado para que no se trabe */
+    fun touched() { lastTouch = android.os.SystemClock.uptimeMillis() }
 
     fun key(m: Media) = "${m.path}|${m.size}|${m.date}"
 
@@ -130,8 +133,11 @@ object ImageIndex {
             val pending = all.sortedByDescending { it.date }.filter { !traits.containsKey(key(it)) }
             done = all.size - pending.size
             val buffer = StringBuilder()
+            // que primero cargue la pantalla
+            kotlinx.coroutines.delay(2500)
             for (m in pending) {
                 if (!isActive) break
+                while (android.os.SystemClock.uptimeMillis() - lastTouch < 1500) kotlinx.coroutines.delay(300)
                 try {
                     val target = thumbRequest(Glide.with(app), m, THUMB, THUMB).priority(Priority.LOW).skipMemoryCache(true).submit()
                     try {

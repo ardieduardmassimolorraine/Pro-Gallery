@@ -12,4 +12,8 @@ done
 for n in 1 2 3; do
   ffmpeg -loglevel error -y -f lavfi -i testsrc=size=720x1280:rate=24 -f lavfi -i sine -t 8 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest media/Videos/video_$n.mp4
 done
+# video_1 con subtítulos al lado (en Latin-1, como muchos en español) y video_2 con dos pistas de audio
+printf '1\n00:00:00,000 --> 00:09:00,000\nSubtítulo de prueba: año, canción, ¿qué tal?\n' | iconv -f utf-8 -t latin1 > media/Videos/video_1.srt
+ffmpeg -loglevel error -y -f lavfi -i testsrc=size=720x1280:rate=24 -f lavfi -i sine=frequency=440 -f lavfi -i sine=frequency=880 -t 8 \
+  -map 0:v -map 1:a -map 2:a -c:v libx264 -pix_fmt yuv420p -c:a aac -metadata:s:a:0 language=spa -metadata:s:a:1 language=eng media/Videos/video_2.mp4
 python3 tools/make_photos.py

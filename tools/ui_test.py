@@ -43,7 +43,9 @@ def seccion(nombre, w=2.5):
     note(f"sección {nombre}: {p}")
     if p: tap(*p, w)
 def back(w=2): sh("input keyevent 4"); time.sleep(w)
-def start(): sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(8)
+def start():
+    sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(8)
+    if find("Skip"): click("Skip", 3)
 def fresh(): sh(f"am force-stop {PKG}"); start()
 def mantener(label, **kw):
     p = find(label, **kw)
@@ -59,7 +61,7 @@ def crear_pin(boton):
     if find(boton) is None: back()
     click(boton, 4)
 def abrir_boveda():
-    mantener("PRO GALLERY")
+    mantener("Pro Gallery")
     time.sleep(1.5)
 def entrar_boveda():
     abrir_boveda()
@@ -91,7 +93,50 @@ for p in ["READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"]:
     sh(f"pm grant {PKG} android.permission.{p}")
 # el aviso de Android "pantalla completa" tapa la app la primera vez
 sh("settings put secure immersive_mode_confirmations confirmed")
+# el mismo ancho en puntos que un P30 lite (360dp): así se prueba todo como en el teléfono
+sh("wm density 480")
 time.sleep(5); adb("logcat", "-c")
+
+def pantalla_tactil():
+    """el dispositivo táctil del emulador y sus valores máximos, para poder usar dos dedos"""
+    dev = None
+    info = sh("getevent -pl")
+    for bloque in info.split("add device")[1:]:
+        if "ABS_MT_POSITION_X" in bloque:
+            dev = re.search(r"(/dev/input/event\d+)", bloque).group(1)
+            mx = int(re.search(r"ABS_MT_POSITION_X.*?max (\d+)", bloque).group(1))
+            my = int(re.search(r"ABS_MT_POSITION_Y.*?max (\d+)", bloque).group(1))
+            return dev, mx, my
+    return None
+
+def pellizco(x, y, desde, hasta, giro=0.0, pasos=10):
+    """dos dedos alrededor de (x, y) que pasan de estar a [desde] píxeles a [hasta], girando [giro] grados"""
+    import math
+    t = pantalla_tactil()
+    note(f"pantalla táctil: {t}")
+    if not t: return
+    dev, mx, my = t
+    ancho, alto = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
+    orden = []
+    def ev(a, b, c): orden.append(f"sendevent {dev} {a} {b} {c}")
+    def dedo(slot, px, py):
+        ev(3, 47, slot); ev(3, 53, int(px * mx / ancho)); ev(3, 54, int(py * my / alto)); ev(3, 58, 50)
+    for i in range(pasos + 1):
+        d = (desde + (hasta - desde) * i / pasos) / 2
+        a = math.radians(giro * i / pasos)
+        dx, dy = d * math.cos(a), d * math.sin(a)
+        for slot, signo in ((0, -1), (1, 1)):
+            if i == 0: ev(3, 47, slot); ev(3, 57, 100 + slot)
+            dedo(slot, x + signo * dx, y + signo * dy)
+        if i == 0: ev(1, 330, 1)
+        ev(0, 0, 0)
+    for slot in (0, 1): ev(3, 47, slot); ev(3, 57, -1)
+    ev(1, 330, 0); ev(0, 0, 0)
+    open("pellizco.sh", "w").write("\n".join(orden) + "\n")
+    adb("push", "pellizco.sh", "/data/local/tmp/pellizco.sh")
+    r = sh("sh /data/local/tmp/pellizco.sh 2>&1 | head -3")
+    if r.strip(): note(f"pellizco: {r.strip()}")
+    time.sleep(2)
 V, T = "/sdcard/.ProGalleryVault", "/sdcard/.ProGalleryTrash"
 def ls(d): return sorted(x for x in sh(f"ls {d}").split() if x.endswith((".jpg", ".mp4")))
 def total(): return len(sh("find /sdcard/Pictures -type f -name '*.jpg'").split())
@@ -101,8 +146,14 @@ def hold(label="foto_"):
     if p: swipe(p[0], p[1], p[0], p[1], 900)
 
 def t_inicio():
-    start(); shot("01_inicio")
-    note(f"titulo: {texts('PRO GALLERY')} carpetas arriba: {texts('folder ')}")
+    sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(8)
+    shot("00_guia_1")
+    note(f"guia al entrar: {find('Skip') is not None}")
+    for i in range(2, 6):
+        click("Next", 2); shot(f"00_guia_{i}")
+    click("theme Midnight", 2); shot("00_guia_tema_oscuro"); click("theme Snow", 2)
+    click("Start", 4); shot("01_inicio")
+    note(f"titulo: {texts('Pro Gallery')} circulos de carpetas: {texts('folder ')}")
     note(f"botones de la portada: {[find(b) is not None for b in ('Search', 'Organize', 'View', 'Settings')]}")
     for i in range(4): swipe(540, 1700, 540, 500, 180, 0.6)
     for i in range(5): swipe(540, 600, 540, 1800, 180, 0.6)
@@ -126,7 +177,7 @@ def t_video():
     tap(540, 700, 1.0); shot("06_video_controles")
     # en pausa los controles no se esconden mientras se leen
     tap(540, 1137, 1.0)
-    note(f"controles al tocar: share={find('Share')} rotar={find('Rotate')} siguiente={find('Next video')}")
+    note(f"controles al tocar: share={find('Share')} rotar={find('Rotate')} bloquear={find('Lock screen')} pistas={find('Subtitles and audio')} capturar={find('Capture')}")
     tap(540, 1137, 1.0)
     # deslizar por el centro cambia de video
     a = pagina() or (tap(540, 700, 1) or pagina())
@@ -145,30 +196,67 @@ def t_video():
     tap(540, 700, 1)
     if find("Rotate") is None: tap(540, 700, 1)
     tap(540, 1137, 1.0)
-    click("Save frame", 6); note(f"fotograma guardado: {archivo('/sdcard/Pictures/ProGallery/')}")
+    click("Capture", 0.3); shot("09a_capturando"); time.sleep(1); shot("09b_captura"); time.sleep(4)
+    note(f"fotograma guardado: {archivo('/sdcard/Pictures/ProGallery/')}")
     note(f"registro: {sh('logcat -d -s ProGallery | tail -5')}")
+    if find("Speed") is None: tap(540, 700, 1)
+    click("Speed", 2); shot("09c_velocidad"); click("1.5×", 2)
+    note(f"velocidad elegida: {texts('×')}")
+    if find("More") is None: tap(540, 700, 1)
+    click("More", 2); shot("09d_mas_video"); back()
+    if find("Mini player") is None: tap(540, 700, 1)
+    click("Mini player", 5); shot("09e_mini"); note(f"mini: {re.findall(r'mPictureInPicture.*|mBounds.*', sh('dumpsys activity activities'))[:2]}")
+    sh(f"am start -n {PKG}/.MainActivity"); time.sleep(4)
     tap(540, 1137, 1.0)
     if find("Rotate") is None: tap(540, 700, 1)
     click("Rotate", 4); shot("09_horizontal"); tap(1100, 400, 1.2); shot("10_horizontal_controles")
     back(3); alive("volver de video")
     note(f"un atras sale del video: {find('Rotate') is None and find('Search') is not None}")
 
+def abrir_video(nombre):
+    fresh(); click("Search", 3); tap(540, 400, 1.5); sh(f"input text {nombre}"); time.sleep(3); back(2)
+    return click(nombre + ".mp4", 4)
+
+def mostrar_controles():
+    if find("Subtitles and audio") is None: tap(540, 700, 1.0)
+    if find("Subtitles and audio") is None: tap(540, 700, 1.0)
+
+def t_pistas():
+    abrir_video("video_1"); time.sleep(2); shot("75_subtitulos")
+    mostrar_controles(); tap(540, 1137, 1.0); shot("75b_subtitulos_controles")
+    mostrar_controles(); click("Subtitles and audio", 2); shot("76_pistas")
+    note(f"subtitulos cargados solos: {texts('.srt')}")
+    click("Large", 2); back(); shot("76b_letra_grande")
+    # zoom con dos dedos y fijar el encuadre
+    pellizco(540, 1100, 200, 800); shot("77_zoom")
+    note(f"zoom: {texts('×')} fijar={find('Lock frame') is not None}")
+    swipe(540, 1100, 250, 900, 400, 1.5); shot("77b_zoom_movido")
+    click("Lock frame", 1.5); note(f"encuadre fijo: {find('Unlock frame') is not None}")
+    a = pagina(); swipe(950, 900, 100, 900, 200, 3); shot("77c_fijo_tras_deslizar")
+    note(f"con encuadre fijo no cambia de video: {a} -> {pagina()}")
+    click("Reset", 2); note(f"zoom quitado: {find('Lock frame') is None}")
+    abrir_video("video_2"); mostrar_controles(); tap(540, 1137, 1.0); mostrar_controles()
+    click("Subtitles and audio", 2); shot("78_audio")
+    note(f"pistas de audio: {texts('Spanish')} {texts('English')}")
+    click("English", 2); shot("78b_audio_elegido"); back()
+    note(f"errores: {sh('logcat -d -s AndroidRuntime:E ExoPlayerImplInternal:E | tail -8')}")
+
 def t_disenos():
     fresh()
     for n in ("Grid", "Mosaic", "List", "Cinema"): click("layout " + n, 3); shot("70_fotos_" + n)
     seccion("Videos", 4)
-    for n in ("Posters", "Wide", "List", "Stage"): click("layout " + n, 4); shot("71_videos_" + n)
+    for n in ("Posters", "Cinema", "List", "Stage"): click("layout " + n, 4); shot("71_videos_" + n)
     seccion("Albums", 3)
-    for n in ("Covers", "Circles", "List", "Cards"):
+    for n in ("Covers", "List", "Cinema"):
         click("layout " + n, 3); shot("72_albumes_" + n)
-    note(f"selector de albumes visible: {find('layout Cards') is not None}")
+    note(f"selector de albumes visible: {find('layout Covers') is not None}")
     seccion("Favorites", 3); shot("73_favoritos")
 
 def t_albumes():
     fresh(); seccion("Albums"); shot("11_albumes")
-    note(f"albumes inteligentes: {texts('smart ')}")
-    click("smart All videos", 3); shot("11b_todos_videos"); back()
-    click("View"); shot("12_albumes_vista"); click("3"); back(); shot("13_albumes_3")
+    note(f"sin tarjetas arriba: {texts('smart ')}")
+    click("layout Covers", 3); click("View"); shot("12_albumes_vista"); click("4"); back(); shot("13_albumes_4")
+    click("View"); click("3"); back()
     p = find("album Vacaciones"); note(f"album: {p}")
     if p: swipe(p[0], p[1], p[0], p[1], 900)
     shot("14_album_menu")
@@ -230,7 +318,17 @@ def t_organizar():
 
 def t_ajustes():
     fresh(); click("Settings"); shot("27_ajustes")
-    click("theme Champagne", 2); shot("27b_champana"); click("theme Cinema", 2)
+    click("theme Cream", 2); shot("27b_crema"); back(); shot("27c_inicio_crema")
+    click("Settings", 3); p = find("theme Cream")
+    if p:
+        for _ in range(3): swipe(950, p[1], 150, p[1], 250, 1)
+    click("theme Midnight", 2); shot("27d_oscuro"); back(); shot("27e_inicio_oscuro")
+    seccion("Albums", 3); shot("27f_albumes_oscuro"); seccion("Videos", 4); shot("27g_videos_oscuro")
+    seccion("Photos", 3); click("Settings", 3); p = find("theme Midnight")
+    if p:
+        for _ in range(3): swipe(150, p[1], 950, p[1], 250, 1)
+    click("theme Snow", 2)
+    click("Everything Pro Gallery does", 3); shot("27h_guia"); click("Skip", 3)
     click("Español", 3); shot("28_ajustes_es"); back(); shot("29_inicio_es")
     click("Ajustes"); click("English", 3)
     for _ in range(5): swipe(540, 1900, 540, 300, 200, 0.5)
@@ -256,15 +354,14 @@ def t_papelera():
     hold(); click("Restore", 5); note(f"restaurar papelera: en papelera {len(ls(T))}, fotos {total()} de {n0}")
 
 def t_p30():
-    # mismo ancho en puntos que un P30 lite (360dp): el título y las tarjetas deben caber
-    sh("wm density 480"); fresh(); shot("41_p30_inicio")
-    note(f"titulo entero a 360dp: {find('PRO GALLERY') is not None}; botones {[find(b) is not None for b in ('Search', 'Organize', 'View', 'Settings')]}")
-    click("folder ", 3, True); shot("42_p30_carpeta"); back()
-    seccion("Albums"); shot("43_p30_albumes")
+    fresh(); shot("41_p30_inicio")
+    note(f"botones {[find(b) is not None for b in ('Search', 'Organize', 'View', 'Settings')]}")
+    seccion("Albums"); shot("43_p30_albumes"); click("album Camera", 3); shot("43b_p30_album"); back()
     seccion("Favorites"); shot("44_p30_favoritos")
     seccion("Videos", 4); shot("44b_p30_videos")
+    # elegir videos: aparece "Pin"
+    mantener("premiere ", prefix=True); shot("44d_fijar_video"); click("Pin", 3); shot("44e_fijado")
     fresh(); click("Settings", 3); shot("44c_p30_ajustes"); back()
-    sh("wm density reset")
     sh(f"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{PKG}"); time.sleep(5); shot("45_icono")
 
 def fotos_en_pantalla(): return [(d, x, y) for t, d, x, y in nodes() if d.startswith("foto_")]
@@ -272,15 +369,19 @@ def en(carpeta): return len([x for x in sh(f"ls /sdcard/Pictures/{carpeta}").spl
 
 def t_portada():
     fresh(); shot("50_portada")
-    tap(540, 500, 3); shot("51_portada_abierta")
+    click("portada ", 3, True); shot("51_portada_abierta")
     note(f"tocar la foto grande la abre: {find('Search') is None}")
     back(); alive("tras portada")
     swipe(540, 1700, 540, 700, 500, 2); shot("52_bajando")
-    fresh(); p = find("folder ", True)
+    fresh(); seccion("Albums", 3); p = find("album Camera")
     if p: swipe(p[0], p[1], p[0], p[1], 900)
     shot("53_menu_carpeta")
     note(f"mantener carpeta abre opciones: {find('Pin to the top') is not None or find('Unpin') is not None}")
     click("Pin to the top"); shot("54_carpeta_fijada")
+    # usar de portada y volver a la automática
+    seccion("Photos", 3); abrir_mas("Use as cover"); click("More", 2); shot("54b_quitar_portada")
+    note(f"se puede quitar la portada: {find('Remove cover') is not None}")
+    click("Remove cover", 2)
 
 def numero(d): return int(d.split("_")[1].split(".")[0])
 
@@ -315,15 +416,34 @@ def t_seleccion():
 
 def t_editor():
     fresh(); n0 = total()
-    click("foto_", 4, True); click("Edit", 5); shot("60_editor")
-    click("Auto enhance", 4); shot("61_auto")
-    click("Draw"); click("Pixelate", 1.5); swipe(350, 800, 750, 800, 700, 3); shot("62_pixelar")
-    click("Text"); click("❤️", 3); shot("63_sticker")
-    click("Frame"); click("Polaroid", 4); shot("64_marco")
-    click("Filters"); click("Golden", 3); shot("65_filtro")
-    click("Save", 1); shot("65b_guardando"); time.sleep(12); shot("66_guardado")
+    click("foto_", 4, True); click("Edit", 6); shot("60_editor")
+    click("Golden", 3); shot("61_filtro")
+    click("Adjust", 2); swipe(900, 1900, 300, 1900, 500, 2); shot("62_ajuste")
+    click("Auto enhance", 4); shot("62b_auto")
+    click("Crop", 2); shot("63_recorte")
+    click("Draw", 2); click("Pixelate", 1.5); swipe(350, 900, 750, 900, 700, 2); shot("64_pixelar")
+    click("Arrow", 1.5); swipe(300, 700, 700, 1000, 500, 2); shot("64b_flecha")
+    click("Text", 2); click("Add text", 2); sh("input text Hola"); time.sleep(1.5); shot("65_escribiendo")
+    click("Done", 3); shot("65b_texto")
+    swipe(540, 900, 540, 650, 600, 2); shot("65c_texto_movido")
+    pellizco(540, 650, 200, 650, giro=30); shot("65d_texto_grande_girado")
+    click("Frame", 3); shot("66_marcos"); click("White", 3); shot("66b_marco")
+    note(f"quitar todo disponible: {find('Remove all changes') is not None}")
+    click("Save", 1); shot("67_guardando"); time.sleep(12); shot("67b_guardado")
     note(f"avisos al guardar: {sh('logcat -d -s ProGallery AndroidRuntime:E | tail -30')}")
     note(f"guardar copia editada: fotos {n0}->{total()} {sh('find /sdcard/Pictures -name *_edit*').split()}")
+
+def t_unir():
+    fresh(); n0 = total()
+    click("foto_", 4, True); click("Edit", 6); click("Join", 3); shot("68_unir")
+    click("Add photos", 3); shot("68b_elegir"); tap(410, 1500, 2)
+    if find("Join photos") and find("Add photos"):
+        click("Add photos", 3); tap(680, 1500, 2)
+    time.sleep(2); shot("68c_tres")
+    click("Stack", 3); shot("68d_tira"); click("Grid 1", 3); shot("68e_cuadro")
+    click("Border", 2); shot("68f_borde")
+    click("Save", 10); shot("68g_guardado")
+    note(f"unir: fotos {n0}->{total()} {sh('find /sdcard/Pictures -name collage_*').split()}")
 
 def t_ancho():
     # un video ancho (16:9), como los grabados en horizontal: debe llenar la pantalla al girar
@@ -437,7 +557,7 @@ def t_barra():
     note(f"la rueda responde con la barra visible: {find('Theme') is not None}")
     shot("94_ajustes_tras_deslizar")
 
-for test in [t_inicio, t_portada, t_foto, t_video, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
+for test in [t_inicio, t_portada, t_foto, t_video, t_pistas, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_unir, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
     # para repetir solo algunas pruebas: tools/solo.txt con sus nombres
     if os.path.exists("tools/solo.txt") and test.__name__ not in open("tools/solo.txt").read().split(): continue
     note(f"=== {test.__name__}")

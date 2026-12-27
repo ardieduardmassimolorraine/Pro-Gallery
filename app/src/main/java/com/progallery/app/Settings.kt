@@ -39,6 +39,11 @@ fun SettingsScreen(vm: GalleryVM) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         Header(tr("Settings", "Ajustes"), "${countLabel(vm.all.size)}  ·  ${fmtSize(total)}", back = { vm.pop() }) {}
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).navigationBarsPadding()) {
+            Spacer(Modifier.height(6.dp))
+            Group {
+                Item(Icons.Outlined.AutoAwesome, tr("Everything Pro Gallery does", "Todo lo que hace Pro Gallery"), tr("A one-minute tour", "Un recorrido de un minuto")) { vm.showTour() }
+            }
+
             Section(tr("Theme", "Tema"))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppThemes.forEachIndexed { i, t -> ThemeCard(t, vm.themeIndex == i) { vm.updateTheme(i) } }
@@ -56,7 +61,7 @@ fun SettingsScreen(vm: GalleryVM) {
                 Label(tr("Open the app on", "Abrir la app en"))
                 Segments((0 until TAB_COUNT).map { LayoutOption(it, tabName(it), tabName(it), null) }, vm.startTab, { vm.updateStartTab(it) }, Modifier.padding(horizontal = 12.dp))
                 Spacer(Modifier.height(6.dp))
-                Toggle(Icons.Outlined.Folder, tr("Folder circles on top", "Carpetas en círculos arriba"), vm.topFolders) { vm.updateTopFolders(it) }
+                Toggle(Icons.Outlined.ViewQuilt, tr("Layout buttons on the home screen", "Botones de diseño en el inicio"), vm.showBar) { vm.updateShowBar(it) }
                 Toggle(Icons.Outlined.Wallpaper, tr("Big photo on top", "Foto grande arriba"), vm.hero) { vm.updateHero(it) }
                 Toggle(Icons.Outlined.Animation, tr("Animations", "Animaciones"), vm.animations) { vm.updateAnimations(it) }
                 Toggle(Icons.Outlined.Headphones, tr("Videos keep sounding with screen off", "Videos suenan con pantalla apagada"), vm.bgPlay) { vm.updateBgPlay(it) }
@@ -107,7 +112,7 @@ private fun ThemeCard(t: AppTheme, on: Boolean, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "theme " + t.name }.clickable { onClick() }) {
         Column(
             Modifier.size(width = 82.dp, height = 116.dp).clip(RoundedCornerShape(20.dp)).background(t.bg)
-                .border(if (on) 2.dp else 1.dp, if (on) t.accent else Color(0x2AFFFFFF), RoundedCornerShape(20.dp)).padding(9.dp),
+                .border(if (on) 3.dp else 1.dp, if (on) t.accent else Color(0x40808088), RoundedCornerShape(20.dp)).padding(9.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp)).background(t.surface))
@@ -141,7 +146,7 @@ private fun Toggle(icon: ImageVector, title: String, value: Boolean, onChange: (
 @Composable
 private fun Item(icon: ImageVector, title: String, sub: String?, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(23.dp), tint = Color(0xFFE6E6EA))
+        Icon(icon, null, Modifier.size(23.dp), tint = MaterialTheme.colorScheme.onSurface)
         Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
             Text(title, fontSize = 15.sp)
             if (sub != null) Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
