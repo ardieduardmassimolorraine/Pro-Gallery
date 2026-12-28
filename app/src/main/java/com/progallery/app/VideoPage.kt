@@ -123,6 +123,9 @@ fun VideoPage(
     DisposableEffect(controller, active) {
         val listener = object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) { cues = cueGroup.cues }
+            override fun onRenderedFirstFrame() {
+                if (controller?.currentMediaItem?.mediaId == m.uri.toString()) showThumb = false
+            }
         }
         if (active && controller != null) {
             controller.addListener(listener)
@@ -139,8 +142,13 @@ fun VideoPage(
         val c = controller
         if (!active || c == null) return@LaunchedEffect
         val id = m.uri.toString()
+        var ready = 0
         while (true) {
-            if (showThumb && c.currentMediaItem?.mediaId == id && c.currentPosition > 0) showThumb = false
+            // la portada se queda hasta que el video nuevo ya tiene imagen: así no asoma el anterior
+            if (showThumb) {
+                ready = if (c.currentMediaItem?.mediaId == id && c.playbackState == Player.STATE_READY) ready + 1 else 0
+                if (ready >= 4) showThumb = false
+            }
             playing = c.isPlaying
             delay(if (showThumb) 60 else 300)
         }
@@ -177,7 +185,9 @@ fun VideoPage(
                 onRelease = { it.player = null; if (surface.view === it) surface.view = null }
             )
         }
-        if (!active || showThumb) Photo(m, Modifier.fillMaxSize().then(zoomed), full = true)
+        if (!active || showThumb) Box(Modifier.fillMaxSize().background(Color.Black)) {
+            Photo(m, Modifier.fillMaxSize().then(zoomed), full = true)
+        }
         if (active && cues.isNotEmpty()) AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = {
@@ -213,7 +223,7 @@ fun VideoPage(
                         var vertical = false
                         var value = 0f
                         // la franja de abajo mueve el tiempo del video
-                        val timeZone = down.position.y > h * 0.66f && down.position.y <= h * 0.92f
+                        val timeZone = down.position.y > h * 0.75f && down.position.y <= h * 0.92f
                         var seeking = false
                         var startAt = 0L
                         var target = 0L
@@ -266,7 +276,7 @@ fun VideoPage(
                             }
                             if (!vertical) {
                                 if (abs(dx) > 40f && abs(dx) > abs(dy)) break // es horizontal: cambia de archivo
-                                if (abs(dy) > 28f && abs(dy) > abs(dx) * 1.5f) {
+                                if (abs(dy) > 70f && abs(dy) > abs(dx) * 2f) {
                                     vertical = true
                                     value = if (left) currentBrightness()
                                     else audio.getStreamVolume(AudioManager.STREAM_MUSIC) / maxVol.toFloat()

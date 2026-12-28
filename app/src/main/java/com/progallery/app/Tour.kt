@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -40,16 +39,6 @@ private class Feat(val icon: ImageVector, val en: String, val es: String, val mo
 private class Chapter(val en: String, val es: String, val from: Color, val to: Color, val feats: List<Feat>)
 
 private val CHAPTERS = listOf(
-    Chapter(
-        "Moving around", "Cómo moverte", Color(0xFF1D4ED8), Color(0xFF3B82C4),
-        listOf(
-            Feat(Icons.Default.SpaceDashboard, "The bar at the bottom", "La barra de abajo", "Gallery, videos, albums, favorites and vault. You can also swipe sideways.", "Galería, videos, álbumes, favoritos y bóveda. También puedes deslizar de lado."),
-            Feat(Icons.Default.GridView, "Change the look", "Cambia el diseño", "Cinema, grid, mosaic or list: one touch, right above the bar.", "Cine, cuadros, mosaico o lista: un toque, justo sobre la barra."),
-            Feat(Icons.Default.Pinch, "Pinch with two fingers", "Pellizca con dos dedos", "Bigger or smaller photos and albums.", "Fotos y álbumes más grandes o más chicos."),
-            Feat(Icons.Default.AutoAwesomeMotion, "Organize by swiping", "Organiza deslizando", "Left deletes, right keeps, or drop it on a folder.", "Izquierda elimina, derecha conserva, o suéltala en una carpeta."),
-            Feat(Icons.Default.MoreHoriz, "Hold an album", "Mantén pulsado un álbum", "Pin it, hide it, move everything or delete it.", "Fíjalo, ocúltalo, mueve todo o elimínalo.")
-        )
-    ),
     Chapter(
         "Videos, like a pro", "Videos como los pro", Color(0xFF5B3DF5), Color(0xFFB13DD6),
         listOf(
@@ -83,7 +72,7 @@ private val CHAPTERS = listOf(
     Chapter(
         "Yours, and private", "Tuya y privada", Color(0xFF23252E), Color(0xFF4A4E63),
         listOf(
-            Feat(Icons.Default.Lock, "Hidden vault", "Bóveda oculta", "The Vault button in the bottom bar. PIN or fingerprint.", "El botón Bóveda de la barra de abajo. PIN o huella."),
+            Feat(Icons.Default.Lock, "Hidden vault", "Bóveda oculta", "Hold the “Pro Gallery” title. PIN or fingerprint.", "Mantén pulsado el título «Pro Gallery». PIN o huella."),
             Feat(Icons.Default.Wallpaper, "Photo and video wallpapers", "Fondos de foto y de video", "Home, lock screen or both.", "Inicio, bloqueo o ambos."),
             Feat(Icons.Default.Computer, "Connect to your computer", "Conecta con tu computadora", "Over your Wi-Fi, no cables.", "Por tu Wi-Fi, sin cables."),
             Feat(Icons.Default.CloudOff, "Nothing leaves your phone", "Nada sale de tu teléfono", "No accounts, no ads, no paid version.", "Sin cuentas, sin anuncios, sin versión de pago.")
@@ -94,13 +83,7 @@ private val CHAPTERS = listOf(
 /** La primera vez (y desde Ajustes): todo lo que se puede hacer, y el tema y el idioma a gusto. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TourScreen(vm: GalleryVM) = GalleryTheme(THEME_DARK) {
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { TourPages(vm) }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun TourPages(vm: GalleryVM) {
+fun TourScreen(vm: GalleryVM) {
     val pages = CHAPTERS.size + 1
     val pager = rememberPagerState { pages }
     val scope = rememberCoroutineScope()
@@ -126,20 +109,19 @@ private fun TourPages(vm: GalleryVM) {
             if (page < CHAPTERS.size) ChapterPage(CHAPTERS[page], page == 0) else ThemePage(vm)
         }
 
-        val last = pager.currentPage == pages - 1
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-            repeat(pages) { i ->
-                Box(
-                    Modifier.height(8.dp).width(if (i == pager.currentPage) 24.dp else 8.dp).clip(CircleShape)
-                        .background(if (i == pager.currentPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
-                )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(pages) { i ->
+                    Box(
+                        Modifier.height(8.dp).width(if (i == pager.currentPage) 24.dp else 8.dp).clip(CircleShape)
+                            .background(if (i == pager.currentPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                    )
+                }
             }
-        }
-        Button(
-            onClick = { if (last) vm.finishTour() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).height(56.dp), shape = RoundedCornerShape(18.dp)
-        ) {
-            Text(if (last) tr("Start", "Empezar") else tr("Next", "Siguiente"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            val last = pager.currentPage == pages - 1
+            Button(onClick = { if (last) vm.finishTour() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }) {
+                Text(if (last) tr("Start", "Empezar") else tr("Next", "Siguiente"), fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
@@ -148,16 +130,16 @@ private fun TourPages(vm: GalleryVM) {
 private fun ChapterPage(c: Chapter, first: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         Column(
-            Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(26.dp))
-                .background(Brush.linearGradient(listOf(c.from.copy(alpha = 0.55f), c.to.copy(alpha = 0.25f)))).padding(22.dp)
+            Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(30.dp))
+                .background(Brush.linearGradient(listOf(c.from, c.to))).padding(22.dp)
         ) {
             Text(if (first) tr("Welcome to Pro Gallery", "Bienvenido a Pro Gallery") else "Pro Gallery", color = Color(0xD9FFFFFF), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(tr(c.en, c.es), Modifier.padding(top = 8.dp), color = Color.White, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Black)
+            Text(tr(c.en, c.es), Modifier.padding(top = 8.dp), color = Color.White, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Black)
         }
         c.feats.forEach { f ->
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                    Icon(f.icon, null, Modifier.size(27.dp), tint = MaterialTheme.colorScheme.primary)
+                Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                    Icon(f.icon, null, Modifier.size(23.dp), tint = MaterialTheme.colorScheme.onSurface)
                 }
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(tr(f.en, f.es), fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -177,37 +159,26 @@ private fun ThemePage(vm: GalleryVM) {
             tr("Pick a look. You can change it any time in Settings.", "Elige un estilo. Puedes cambiarlo cuando quieras en Ajustes."),
             Modifier.padding(top = 6.dp, bottom = 16.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        ThemePicker(vm)
-        Spacer(Modifier.height(12.dp))
-    }
-}
-
-/** Claro u oscuro: dos tarjetas grandes que muestran cómo queda. */
-@Composable
-fun ThemePicker(vm: GalleryVM) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AppThemes.forEachIndexed { i, t ->
-            val on = vm.themeIndex == i
-            Column(
-                Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "theme " + t.name }
-                    .clip(RoundedCornerShape(22.dp)).background(t.bg)
-                    .border(if (on) 3.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else Color(0x40808088), RoundedCornerShape(22.dp))
-                    .clickable { vm.updateTheme(i) }.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                repeat(2) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        repeat(3) { Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(8.dp)).background(t.surface)) }
+        AppThemes.indices.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { i ->
+                    val t = AppThemes[i]
+                    val on = vm.themeIndex == i
+                    Column(
+                        Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "theme " + t.name }
+                            .clip(RoundedCornerShape(20.dp)).background(t.bg)
+                            .border(if (on) 3.dp else 1.dp, if (on) t.accent else Color(0x40808088), RoundedCornerShape(20.dp))
+                            .clickable { vm.updateTheme(i) }.padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(10.dp)).background(t.surface))
+                        Box(Modifier.padding(top = 8.dp).width(46.dp).height(10.dp).clip(CircleShape).background(t.accent))
+                        Text(t.name, Modifier.padding(top = 8.dp), color = t.ink, fontSize = 12.sp, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape).background(t.surface)) {
-                    Box(Modifier.align(Alignment.Center).width(34.dp).height(8.dp).clip(CircleShape).background(t.accent))
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (on) Icon(Icons.Default.CheckCircle, null, Modifier.padding(end = 6.dp).size(18.dp), tint = t.accent)
-                    Text(t.name, color = t.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        Spacer(Modifier.height(12.dp))
     }
 }

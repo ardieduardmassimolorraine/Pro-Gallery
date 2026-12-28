@@ -80,7 +80,7 @@ fun StorageScreen(vm: GalleryVM) {
                 )
             }
         }
-        if (sel.active) Box(Modifier.align(Alignment.BottomCenter)) {
+        if (sel.active) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) {
             SelectionActions(vm, sel, shown, 0)
         }
     }

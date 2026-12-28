@@ -1,0 +1,1 @@
+t_inicio t_foto t_video t_pistas t_disenos t_ajustes

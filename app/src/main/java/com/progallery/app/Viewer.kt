@@ -71,6 +71,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -248,11 +249,11 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         onDispose { c?.removeListener(l) }
     }
 
-    LaunchedEffect(pager.currentPage, controller, list.size) {
+    LaunchedEffect(pager.settledPage, controller, list.size) {
         zoomed = false
         val c = controller ?: return@LaunchedEffect
-        if (m.isVideo) {
-            val video = m
+        val video = list.getOrNull(pager.settledPage) ?: list.lastOrNull() ?: return@LaunchedEffect
+        if (video.isVideo) {
             val id = video.uri.toString()
             if (c.currentMediaItem?.mediaId != id) {
                 saveSpot(c)
@@ -400,6 +401,10 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(
             state = pager,
+            // el anterior y el siguiente ya están cargados antes de que asomen
+            beyondBoundsPageCount = 1,
+            // basta arrastrar un quinto de la pantalla para pasar
+            flingBehavior = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.2f),
             userScrollEnabled = !zoomed && !zoom.zoomed && !locked,
             modifier = Modifier.fillMaxSize(),
             key = { idx -> list.getOrNull(idx)?.path ?: idx.toString() }
@@ -408,7 +413,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
             if (pm != null) {
                 if (pm.isVideo) {
                     VideoPage(
-                        pm, active = page == pager.currentPage, controller = controller, locked = locked, fill = fill,
+                        pm, active = page == pager.settledPage, controller = controller, locked = locked, fill = fill,
                         zoom = zoom, surface = surface,
                         subtitleScale = when (subtitleSize) { 0 -> 0.75f; 2 -> 1.4f; else -> 1f },
                         raiseSubtitles = videoChrome && !locked && !vm.inPip,
@@ -724,7 +729,7 @@ fun ZoomableImage(m: Media, onZoom: (Boolean) -> Unit, onTap: () -> Unit, onDism
                         val c = ev.changes.first()
                         dx += c.position.x - c.previousPosition.x
                         dy += c.position.y - c.previousPosition.y
-                        if (!active && dy > 30f && dy > abs(dx) * 1.5f) active = true
+                        if (!active && dy > 70f && dy > abs(dx) * 2f) active = true
                         if (active) { pull = dy.coerceAtLeast(0f); c.consume() }
                     } while (ev.changes.any { it.pressed })
                     if (pull > size.height * 0.16f) onDismiss() else pull = 0f
