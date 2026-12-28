@@ -1,1 +1,0 @@
-t_video t_organizar t_ajustes t_editor t_unir t_p30
