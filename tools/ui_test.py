@@ -202,7 +202,7 @@ def t_video():
     tap(540, 700, 1); swipe(100, 900, 950, 900, 200, 3)
     # deslizar por abajo mueve el tiempo (video de 2:30)
     tap(540, 700, 0.8); antes = tiempos(); tap(540, 700, 1)
-    during_swipe("07_adelantar", 150, 1680, 950, 1680, 4000)
+    during_swipe("07_adelantar", 150, 1820, 950, 1820, 4000)
     tap(540, 700, 0.8); despues = tiempos()
     note(f"deslizar abajo adelanta: {antes} -> {despues} pagina {pagina()}")
     tap(540, 700, 1)
