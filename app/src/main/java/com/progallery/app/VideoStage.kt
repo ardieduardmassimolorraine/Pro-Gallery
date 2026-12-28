@@ -67,7 +67,7 @@ private class Trailer {
  * y debajo van estantes de pósters: los fijados, los recientes y cada carpeta.
  */
 @Composable
-fun VideoStage(vm: GalleryVM, videos: List<Media>, sel: Sel, top: @Composable () -> Unit, bottom: androidx.compose.ui.unit.Dp) {
+fun VideoStage(vm: GalleryVM, videos: List<Media>, sel: Sel, bottom: androidx.compose.ui.unit.Dp) {
     if (videos.isEmpty()) return
     val newest = remember(videos) { videos.maxByOrNull { it.date }!! }
     val pinnedVideos = vm.pinnedVideos
@@ -89,7 +89,6 @@ fun VideoStage(vm: GalleryVM, videos: List<Media>, sel: Sel, top: @Composable ()
     val latest = remember(videos) { videos.sortedByDescending { it.date }.take(20) }
 
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = bottom)) {
-        item(key = "top", contentType = "top") { top() }
         item(key = "hero", contentType = "hero") { Premiere(vm, newest, latest, sel, trailer) }
         items(shelves, key = { it.id }, contentType = { "shelf" }) { shelf ->
             Column(Modifier.padding(top = 18.dp)) {

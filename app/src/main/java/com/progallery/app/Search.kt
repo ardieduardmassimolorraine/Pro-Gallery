@@ -234,7 +234,7 @@ fun SearchScreen(vm: GalleryVM) {
                 }
             }
         }
-        if (sel.active) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) {
+        if (sel.active) Box(Modifier.align(Alignment.BottomCenter)) {
             SelectionActions(vm, sel, results, 0)
         }
     }

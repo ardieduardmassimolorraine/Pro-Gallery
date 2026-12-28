@@ -67,22 +67,14 @@ fun Segments(options: List<LayoutOption>, selected: Int, onPick: (Int) -> Unit, 
                     .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
                     .clickable { onPick(o.value) }
                     .then(if (tag.isNotEmpty()) Modifier.semantics(mergeDescendants = true) { contentDescription = "$tag ${o.label}" } else Modifier)
-                    .padding(vertical = if (o.icon != null) 6.dp else 9.dp),
+                    .padding(vertical = if (o.icon != null) 8.dp else 11.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (o.icon != null) Icon(o.icon, null, Modifier.size(19.dp), tint = tint)
-                Text(o.label, fontSize = if (o.icon != null) 11.sp else 13.sp, fontWeight = FontWeight.Bold, color = tint, maxLines = 1)
+                if (o.icon != null) Icon(o.icon, null, Modifier.size(23.dp), tint = tint)
+                Text(o.label, fontSize = if (o.icon != null) 12.sp else 14.sp, fontWeight = FontWeight.Bold, color = tint, maxLines = 1)
             }
         }
     }
 }
 
 fun choices(vararg labels: Pair<String, String>): List<LayoutOption> = labels.mapIndexed { i, l -> LayoutOption(i, l.first, l.second, null) }
-
-/** El selector de diseño que va arriba de cada sección, dentro de su contenido. */
-@Composable
-fun LayoutBar(vm: GalleryVM, options: List<LayoutOption>, selected: Int, onPick: (Int) -> Unit) {
-    GalleryTheme(vm.themeIndex) {
-        Segments(options, selected, onPick, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), tag = "layout")
-    }
-}

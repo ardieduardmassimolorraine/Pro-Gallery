@@ -56,7 +56,7 @@ const val TAB_COUNT = 4
 const val VAULT_TAB = 4
 
 /** espacio libre bajo la última fila para que el panel de selección no la tape */
-val SELECTION_SPACE = 230.dp
+val SELECTION_SPACE = 250.dp
 
 fun countLabel(n: Int): String = "$n " + if (n == 1) tr("item", "elemento") else tr("items", "elementos")
 
@@ -97,10 +97,12 @@ fun HomeScreen(vm: GalleryVM) {
         else -> vm.viewMode
     }
     val columns = if (tab == 1 && mode == MODE_BIG) vm.videoColumns.coerceIn(2, 3) else 0
-    val topBar: (@Composable () -> Unit)? = when (tab) {
-        0 -> if (vm.showBar) ({ LayoutBar(vm, PHOTO_LAYOUTS, vm.viewMode) { vm.updateViewMode(it) } }) else null
-        1 -> ({ LayoutBar(vm, VIDEO_LAYOUTS, vm.videoMode) { vm.updateVideoMode(it) } })
-        3 -> ({ LayoutBar(vm, PHOTO_LAYOUTS, vm.favMode) { vm.updateFavMode(it) } })
+    // botones de diseño de la sección: van abajo, pegados a la barra
+    val switcher: (@Composable () -> Unit)? = when (tab) {
+        0 -> if (vm.showBar) ({ Switcher(PHOTO_LAYOUTS, vm.viewMode) { vm.updateViewMode(it) } }) else null
+        1 -> ({ Switcher(VIDEO_LAYOUTS, vm.videoMode) { vm.updateVideoMode(it) } })
+        2 -> ({ Switcher(ALBUM_LAYOUTS, vm.albumMode) { vm.updateAlbumMode(it) } })
+        3 -> ({ Switcher(PHOTO_LAYOUTS, vm.favMode) { vm.updateFavMode(it) } })
         else -> null
     }
     if (tab == VAULT_TAB) SecureWindow()
@@ -145,31 +147,33 @@ fun HomeScreen(vm: GalleryVM) {
                         }
                     }
                     tab == 1 && vm.videoMode == VIDEO_STAGE -> Box(Modifier.fillMaxSize().swipeTabs(vm)) {
-                        VideoStage(vm, shown, sel, topBar!!, bottom = if (sel.active) SELECTION_SPACE else 110.dp)
+                        VideoStage(vm, shown, sel, bottom = 16.dp)
                     }
                     else -> key(tab) {
                         MediaBrowser(
                             vm, "home$tab", shown, if (tab == VAULT_TAB) 1 else 0, sel,
                             Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                            bottom = if (sel.active) SELECTION_SPACE else 110.dp,
-                            mode = mode, columnsOverride = columns, topBar = topBar,
+                            bottom = 8.dp,
+                            mode = mode, columnsOverride = columns,
                             onSwipe = { vm.swipeTab(it) }, hero = hero
                         )
                     }
                 }
                 if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
             }
-        }
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)))
-        )
-        Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) {
-            if (sel.active) SelectionActions(vm, sel, shown, if (tab == VAULT_TAB) 1 else 0)
-            else if (tab != VAULT_TAB) NavPill(tab) { vm.tab = it }
+            when {
+                sel.active -> SelectionActions(vm, sel, shown, if (tab == VAULT_TAB) 1 else 0)
+                tab != VAULT_TAB -> Dock(vm, tab, switcher)
+                else -> Spacer(Modifier.navigationBarsPadding())
+            }
         }
     }
     if (options) ViewSheet(vm, tab) { options = false }
+}
+
+@Composable
+private fun Switcher(options: List<LayoutOption>, selected: Int, onPick: (Int) -> Unit) {
+    Segments(options, selected, onPick, Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), tag = "layout")
 }
 
 /** cómo se ve la cuadrícula de videos (Estreno tiene su propia pantalla) */
@@ -195,7 +199,7 @@ fun Header(
             )
         ) {
             Text(
-                title, fontSize = if (brand) 27.sp else 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                title, fontSize = if (brand) 25.sp else 29.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, letterSpacing = (-0.5).sp
             )
             Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -204,21 +208,33 @@ fun Header(
     }
 }
 
+/** La barra de abajo: de lado a lado, con nombres, y arriba de ella los botones de diseño. */
 @Composable
-private fun NavPill(tab: Int, onTab: (Int) -> Unit) {
-    Row(
-        Modifier.soft(CircleShape, 14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun Dock(vm: GalleryVM, tab: Int, switcher: (@Composable () -> Unit)?) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant).navigationBarsPadding()
     ) {
-        TABS.take(TAB_COUNT).forEachIndexed { i, t ->
-            val on = tab == i
-            Box(
-                Modifier.size(48.dp).clip(CircleShape)
-                    .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
-                    .clickable { onTab(i) },
-                contentAlignment = Alignment.Center
-            ) { Icon(t.icon, t.title, Modifier.size(23.dp), tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant) }
+        switcher?.invoke()
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+            TABS.forEachIndexed { i, t ->
+                val on = tab == i
+                val color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                        // la bóveda siempre entra por su PIN
+                        .clickable { if (i == VAULT_TAB) vm.openVault() else vm.tab = i }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier.size(width = 58.dp, height = 34.dp).clip(CircleShape)
+                            .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent),
+                        contentAlignment = Alignment.Center
+                    ) { Icon(t.icon, t.title, Modifier.size(26.dp), tint = if (on) MaterialTheme.colorScheme.onPrimary else color) }
+                    Text(t.title, fontSize = 12.sp, color = color, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
         }
     }
 }
@@ -317,8 +333,8 @@ fun SelectionActions(vm: GalleryVM, sel: Sel, shown: List<Media>, store: Int) {
     val onlyVideos = chosen.isNotEmpty() && chosen.all { it.isVideo }
     val canJoin = chosen.size in 2..COLLAGE_MAX && chosen.none { it.isVideo }
     Column(
-        Modifier.fillMaxWidth().soft(RoundedCornerShape(28.dp), 14.dp).clip(RoundedCornerShape(28.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 10.dp)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant).navigationBarsPadding().padding(top = 12.dp, bottom = 10.dp)
     ) {
         // panel de carpetas: un toque y lo elegido se mueve ahí
         if (store == 0) MoveStrip(vm, chosen, onNew = { dialog = "new" }) { target = it }
@@ -380,22 +396,22 @@ private fun MoveStrip(vm: GalleryVM, chosen: List<Media>, onNew: () -> Unit, onP
     val only = chosen.map { it.dir }.distinct().singleOrNull()
     val folders = remember(vm.albums, vm.pinned, vm.opens) { vm.foldersByUse() }.filter { it.dir != only }
     Text(tr("Move to", "Mover a"), Modifier.padding(start = 18.dp, top = 2.dp, bottom = 8.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)) {
         item {
-            Column(Modifier.width(66.dp).clickable { onNew() }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Add, null)
+            Column(Modifier.width(72.dp).clickable { onNew() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Add, null, Modifier.size(30.dp))
                 }
-                Text(tr("New", "Nueva"), fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 5.dp))
+                Text(tr("New", "Nueva"), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 5.dp))
             }
         }
         items(folders, key = { it.dir }) { a ->
             Column(
-                Modifier.width(66.dp).clickable { onPick(a) }.semantics { contentDescription = "move to " + a.name },
+                Modifier.width(72.dp).clickable { onPick(a) }.semantics { contentDescription = "move to " + a.name },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Photo(a.cover, Modifier.size(56.dp).clip(CircleShape))
-                Text(a.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+                Photo(a.cover, Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)))
+                Text(a.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
             }
         }
     }
@@ -403,9 +419,9 @@ private fun MoveStrip(vm: GalleryVM, chosen: List<Media>, onNew: () -> Unit, onP
 
 @Composable
 private fun RowScope.Action(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onClick() }.padding(horizontal = 1.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, label, Modifier.size(23.dp))
-        Text(label, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp), maxLines = 1)
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { onClick() }.padding(horizontal = 1.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, label, Modifier.size(28.dp))
+        Text(label, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp), maxLines = 1)
     }
 }
 
@@ -427,10 +443,7 @@ fun AlbumsTab(vm: GalleryVM) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = {
-                AlbumGrid(it).apply {
-                    palette = paletteOf(theme)
-                    setTop { LayoutBar(vm, ALBUM_LAYOUTS, vm.albumMode) { mode -> vm.updateAlbumMode(mode) } }
-                }
+                AlbumGrid(it).apply { palette = paletteOf(theme) }
             },
             update = { g ->
                 g.onOpen = { vm.openAlbum(it.dir) }
@@ -555,9 +568,7 @@ private fun ListScreen(
             if (shown.isEmpty()) EmptyState(empty, Icons.Default.PhotoLibrary)
             else MediaBrowser(vm, id, shown, store, sel, Modifier.fillMaxSize().padding(horizontal = 4.dp), bottom = if (sel.active) SELECTION_SPACE else 110.dp, mode = mode, columnsOverride = columns)
         }
-        if (sel.active) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) {
-            SelectionActions(vm, sel, shown, store)
-        }
+        if (sel.active) Box(Modifier.align(Alignment.BottomCenter)) { SelectionActions(vm, sel, shown, store) }
     }
 }
 

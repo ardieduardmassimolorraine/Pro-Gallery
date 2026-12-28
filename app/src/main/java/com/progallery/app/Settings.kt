@@ -40,44 +40,47 @@ fun SettingsScreen(vm: GalleryVM) {
         Header(tr("Settings", "Ajustes"), "${countLabel(vm.all.size)}  ·  ${fmtSize(total)}", back = { vm.pop() }) {}
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).navigationBarsPadding()) {
             Spacer(Modifier.height(6.dp))
-            Group {
-                Item(Icons.Outlined.AutoAwesome, tr("Everything Pro Gallery does", "Todo lo que hace Pro Gallery"), tr("A one-minute tour", "Un recorrido de un minuto")) { vm.showTour() }
+            // lo que se usa de verdad, en cuadros grandes
+            TileRow {
+                Tile(Icons.Outlined.Lock, tr("Private vault", "Bóveda privada"), tr("Your hidden files", "Tus ocultos")) { vm.openVault() }
+                Tile(Icons.Outlined.Delete, tr("Trash", "Papelera"), "${vm.trash.size} " + tr("files · 30 days", "archivos · 30 días")) { vm.push(Screen.Trash) }
+            }
+            TileRow {
+                Tile(Icons.Outlined.PieChart, tr("Storage", "Almacenamiento"), fmtSize(total)) { vm.push(Screen.Storage) }
+                Tile(Icons.Outlined.ContentCopy, tr("Duplicates and look-alikes", "Duplicados y parecidas"), tr("Free up space", "Libera espacio")) { vm.push(Screen.Duplicates) }
+            }
+            TileRow {
+                Tile(Icons.Outlined.Computer, tr("Connect to computer", "Conectar con la computadora"), tr("Over Wi-Fi", "Por Wi-Fi")) { vm.push(Screen.Connect) }
+                Tile(Icons.Outlined.AutoAwesome, tr("Everything Pro Gallery does", "Todo lo que hace Pro Gallery"), tr("Quick guide", "Guía rápida")) { vm.showTour() }
             }
 
             Section(tr("Theme", "Tema"))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppThemes.forEachIndexed { i, t -> ThemeCard(t, vm.themeIndex == i) { vm.updateTheme(i) } }
-            }
+            ThemePicker(vm)
 
             Section(tr("Language", "Idioma"))
             Segments(choices("English" to "English", "Español" to "Español"), if (Lang.es) 1 else 0, { vm.updateSpanish(it == 1) })
 
-            Section(tr("Photos", "Fotos"))
+            Section(tr("Home screen", "Pantalla de inicio"))
+            Group {
+                Toggle(Icons.Outlined.ViewQuilt, tr("Layout buttons above the bar", "Botones de diseño sobre la barra"), vm.showBar) { vm.updateShowBar(it) }
+                Toggle(Icons.Outlined.Wallpaper, tr("Big photo on top", "Foto grande arriba"), vm.hero) { vm.updateHero(it) }
+                Label(tr("Open the app on", "Abrir la app en"))
+                Segments((0 until TAB_COUNT).map { LayoutOption(it, tabName(it), tabName(it), null) }, vm.startTab, { vm.updateStartTab(it) }, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp))
+            }
+
+            Section(tr("How photos look", "Cómo se ven las fotos"))
             Group {
                 Label(tr("Corners", "Esquinas"))
                 Segments(choices("Square" to "Rectas", "Soft" to "Suaves", "Round" to "Redondas"), vm.corner, { vm.updateCorner(it) }, Modifier.padding(horizontal = 12.dp))
                 Label(tr("Space between photos", "Espacio entre fotos"))
                 Segments(choices("None" to "Nada", "Thin" to "Fino", "Wide" to "Amplio"), vm.gap, { vm.updateGap(it) }, Modifier.padding(horizontal = 12.dp))
-                Label(tr("Open the app on", "Abrir la app en"))
-                Segments((0 until TAB_COUNT).map { LayoutOption(it, tabName(it), tabName(it), null) }, vm.startTab, { vm.updateStartTab(it) }, Modifier.padding(horizontal = 12.dp))
                 Spacer(Modifier.height(6.dp))
-                Toggle(Icons.Outlined.ViewQuilt, tr("Layout buttons on the home screen", "Botones de diseño en el inicio"), vm.showBar) { vm.updateShowBar(it) }
-                Toggle(Icons.Outlined.Wallpaper, tr("Big photo on top", "Foto grande arriba"), vm.hero) { vm.updateHero(it) }
                 Toggle(Icons.Outlined.Animation, tr("Animations", "Animaciones"), vm.animations) { vm.updateAnimations(it) }
                 Toggle(Icons.Outlined.Headphones, tr("Videos keep sounding with screen off", "Videos suenan con pantalla apagada"), vm.bgPlay) { vm.updateBgPlay(it) }
             }
 
-            Section(tr("Library", "Biblioteca"))
+            Section(tr("Security", "Seguridad"))
             Group {
-                Item(Icons.Outlined.Computer, tr("Connect to computer", "Conectar con la computadora"), tr("Over your Wi-Fi, no cables", "Por tu Wi-Fi, sin cables")) { vm.push(Screen.Connect) }
-                Item(Icons.Outlined.PieChart, tr("Storage", "Almacenamiento"), fmtSize(total) + "  ·  " + tr("biggest files", "archivos más pesados")) { vm.push(Screen.Storage) }
-                Item(Icons.Outlined.ContentCopy, tr("Duplicates and look-alikes", "Duplicados y parecidas"), tr("Compare before deleting", "Compara antes de borrar")) { vm.push(Screen.Duplicates) }
-                Item(Icons.Outlined.Delete, tr("Trash", "Papelera"), "${vm.trash.size} " + tr("files · deleted after 30 days", "archivos · se borran a los 30 días")) { vm.push(Screen.Trash) }
-            }
-
-            Section(tr("Privacy", "Privacidad"))
-            Group {
-                Item(Icons.Outlined.Lock, tr("Private vault", "Bóveda privada"), tr("Also: hold the “Pro Gallery” title", "También: mantén presionado el título «Pro Gallery»")) { vm.openVault() }
                 if (vm.pinSet) {
                     Item(Icons.Outlined.Password, tr("Change PIN", "Cambiar PIN"), tr("Asks for the current one", "Pide el actual")) { ask = "change" }
                     Toggle(Icons.Outlined.Fingerprint, tr("Open the vault with fingerprint", "Abrir la bóveda con huella"), vm.fingerprint) { ask = "finger" }
@@ -106,23 +109,20 @@ fun SettingsScreen(vm: GalleryVM) {
     if (newPin) NewPinDialog(vm, { newPin = false }) { newPin = false; vm.toast = tr("PIN changed", "PIN cambiado") }
 }
 
-/** Muestra cómo se ve el tema antes de elegirlo. */
 @Composable
-private fun ThemeCard(t: AppTheme, on: Boolean, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "theme " + t.name }.clickable { onClick() }) {
-        Column(
-            Modifier.size(width = 82.dp, height = 116.dp).clip(RoundedCornerShape(20.dp)).background(t.bg)
-                .border(if (on) 3.dp else 1.dp, if (on) t.accent else Color(0x40808088), RoundedCornerShape(20.dp)).padding(9.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp)).background(t.surface))
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                repeat(3) { Box(Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(t.surface)) }
-            }
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.align(Alignment.CenterHorizontally).width(50.dp).height(13.dp).clip(CircleShape).background(t.accent))
-        }
-        Text(t.name, Modifier.padding(top = 6.dp), fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+private fun TileRow(content: @Composable RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
+
+/** Un cuadro grande: icono, nombre y una línea corta. */
+@Composable
+private fun RowScope.Tile(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
+    Column(
+        Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp).clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant).clickable { onClick() }.padding(16.dp)
+    ) {
+        Icon(icon, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(title, Modifier.padding(top = 10.dp), fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+        Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

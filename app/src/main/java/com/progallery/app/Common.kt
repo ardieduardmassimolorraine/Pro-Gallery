@@ -135,8 +135,8 @@ fun BottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Un
             window?.setWindowAnimations(android.R.style.Animation_Toast)
         }
         Surface(
-            Modifier.fillMaxWidth().padding(8.dp).heightIn(max = (height * 0.86f).dp),
-            shape = RoundedCornerShape(30.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh
+            Modifier.fillMaxWidth().heightIn(max = (height * 0.86f).dp),
+            shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             Column(Modifier.padding(top = 18.dp), content = content)
         }
@@ -169,9 +169,9 @@ fun TextInputDialog(title: String, initial: String, okLabel: String, onDismiss: 
 @Composable
 fun CircleBtn(icon: ImageVector, label: String, tint: Color = Color.Unspecified, onClick: () -> Unit) {
     Box(
-        Modifier.padding(start = 6.dp).size(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable { onClick() },
+        Modifier.padding(start = 4.dp).size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable { onClick() },
         contentAlignment = Alignment.Center
-    ) { Icon(icon, label, Modifier.size(21.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurface else tint) }
+    ) { Icon(icon, label, Modifier.size(23.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurface else tint) }
 }
 
 /** Selector de carpeta con portadas. */

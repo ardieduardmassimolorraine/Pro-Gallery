@@ -26,18 +26,12 @@ class AppTheme(
     val name: String get() = tr(en, es)
 }
 
-// primero los claros: el de fábrica es "Nieve"
+// solo dos: claro y oscuro (un gris suave, nunca negro puro)
 val AppThemes = listOf(
-    AppTheme("Snow", "Nieve", false, Color(0xFFFFFFFF), Color(0xFFF2F2F5), Color(0xFF17171C), Color(0xFF121216), Color(0xFF6E6E78)),
-    AppTheme("Cream", "Crema", false, Color(0xFFFBF6EE), Color(0xFFF1E7D8), Color(0xFF8C5530), Color(0xFF2B2219), Color(0xFF7D6E5F)),
-    AppTheme("Rose", "Rosa", false, Color(0xFFFFF6F8), Color(0xFFFBE7EC), Color(0xFFB8335F), Color(0xFF2C1A20), Color(0xFF85646E)),
-    AppTheme("Lilac", "Lila", false, Color(0xFFF9F7FF), Color(0xFFEDE8FD), Color(0xFF5E40C8), Color(0xFF1F1A33), Color(0xFF6D6788)),
-    AppTheme("Sage", "Salvia", false, Color(0xFFF4FAF6), Color(0xFFE3F0E8), Color(0xFF1C7350), Color(0xFF12231A), Color(0xFF5C7266)),
-    AppTheme("Graphite", "Grafito", true, Color(0xFF1A1B20), Color(0xFF282A31), Color(0xFFEDEEF2), Color(0xFFF3F4F6), Color(0xFFA4A6B0)),
-    AppTheme("Midnight", "Medianoche", true, Color(0xFF111A2E), Color(0xFF1F2A45), Color(0xFFA9C6FF), Color(0xFFEEF2FF), Color(0xFF9DA9C6)),
-    AppTheme("Cocoa", "Cacao", true, Color(0xFF201917), Color(0xFF30261F), Color(0xFFEDBB93), Color(0xFFF8EFE9), Color(0xFFB7A69D)),
-    AppTheme("Black", "Negro", true, Color(0xFF000000), Color(0xFF161618), Color(0xFFF4F4F6), Color(0xFFF5F5F7), Color(0xFFA6A6AD))
+    AppTheme("Light", "Claro", false, Color(0xFFFFFFFF), Color(0xFFF1F3F7), Color(0xFF2563D9), Color(0xFF15161A), Color(0xFF626773)),
+    AppTheme("Dark", "Oscuro", true, Color(0xFF1C1E23), Color(0xFF2A2D35), Color(0xFF8FB6FF), Color(0xFFF2F4F8), Color(0xFFABB0BC))
 )
+const val THEME_DARK = 1
 
 fun themeAt(index: Int): AppTheme = AppThemes[index.coerceIn(0, AppThemes.lastIndex)]
 

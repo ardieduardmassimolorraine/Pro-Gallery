@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
     /** Iconos de las barras del teléfono según el fondo: oscuros en los temas claros, blancos sobre foto. */
     @Composable
     private fun SystemBars() {
-        val theme = themeAt(vm.themeIndex)
+        val theme = themeAt(if (vm.toured) vm.themeIndex else THEME_DARK)
         val overPhoto = vm.screen is Screen.Viewer || vm.screen is Screen.Wallpaper
         SideEffect {
             val bars = WindowCompat.getInsetsController(window, window.decorView)

@@ -50,6 +50,8 @@ class Prefs(ctx: Context) {
         if (int("design", 0) < 6) sp.edit().putInt("design", 6).putInt("viewMode", MODE_CINE).putInt("columns", 3).apply()
         // versión 8: temas nuevos (se empieza en claro) y álbumes nuevos
         if (int("design", 0) < 8) sp.edit().putInt("design", 8).putInt("theme", 0).putInt("albumMode", 0).apply()
+        // versión 9: quedan dos temas; quien usaba uno oscuro sigue en oscuro
+        if (int("design", 0) < 9) sp.edit().putInt("design", 9).putInt("theme", if (int("theme", 0) >= 5) 1 else 0).apply()
     }
 
     var hero: Boolean get() = bool("hero", true); set(v) = put("hero", v)

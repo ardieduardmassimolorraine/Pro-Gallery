@@ -153,9 +153,9 @@ def t_inicio():
     sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(8)
     shot("00_guia_1")
     note(f"guia al entrar: {find('Skip') is not None}")
-    for i in range(2, 6):
+    for i in range(2, 7):
         click("Next", 2); shot(f"00_guia_{i}")
-    click("theme Midnight", 2); shot("00_guia_tema_oscuro"); click("theme Snow", 2)
+    click("theme Dark", 2); shot("00_guia_tema_oscuro"); click("theme Light", 2)
     click("Start", 4); shot("01_inicio")
     note(f"titulo: {texts('Pro Gallery')} circulos de carpetas: {texts('folder ')}")
     note(f"botones de la portada: {[find(b) is not None for b in ('Search', 'Organize', 'View', 'Settings')]}")
@@ -291,6 +291,7 @@ def t_boveda():
     note(f"agregar a boveda: en boveda {len(ls(V))}, fotos {n0}->{total()}")
     hold(); click("Select all"); click("Restore", 6)
     note(f"restaurar: en boveda {len(ls(V))}, fotos {total()} de {n0}")
+    fresh(); seccion("Vault", 3); shot("18c_boton_boveda"); note(f"el boton Boveda pide PIN: {find('PIN') is not None}")
     fresh(); click("Settings", 3)
     for _ in range(5): swipe(540, 1900, 540, 500, 250, 0.8)
     note(f"sin opcion de quitar PIN: {find('Remove PIN') is None}")
@@ -319,26 +320,30 @@ def t_organizar():
     if p: swipe(p[0], p[1] - 40, p[0], p[1] - 40, 900)
     shot("25_fijar"); click("Pin first"); shot("26_fijada")
     back(); click("Keep them", 3); alive("tras organizar")
+    # carpeta chica hasta el final: se ve el resumen
+    fresh(); seccion("Albums", 3); click("album Vacaciones", 3); click("Organize", 4)
+    p = find("Keep")
+    note(f"boton conservar: {p}")
+    if p:
+        for i in range(40):
+            tap(*p, 0.9)
+            if i == 1: shot("26b_organizar_botones")
+            if i % 4 == 3 and find("Finish"): break
+    shot("26c_resumen"); click("Finish", 3); alive("tras resumen")
 
 def t_ajustes():
     fresh(); click("Settings"); shot("27_ajustes")
-    click("theme Cream", 2); shot("27b_crema"); back(); shot("27c_inicio_crema")
-    click("Settings", 3); p = find("theme Cream")
-    if p:
-        for _ in range(3): swipe(950, p[1], 150, p[1], 250, 1)
-    click("theme Midnight", 2); shot("27d_oscuro"); back(); shot("27e_inicio_oscuro")
+    bajar("theme Dark", 2); shot("27b_tema_oscuro"); back(); shot("27e_inicio_oscuro")
     seccion("Albums", 3); shot("27f_albumes_oscuro"); seccion("Videos", 4); shot("27g_videos_oscuro")
-    seccion("Gallery", 3); click("Settings", 3); p = find("theme Midnight")
-    if p:
-        for _ in range(3): swipe(150, p[1], 950, p[1], 250, 1)
-    click("theme Snow", 2)
+    seccion("Gallery", 3); click("Settings", 3); shot("27c_ajustes_oscuro"); bajar("theme Light", 2)
+    for _ in range(4): swipe(540, 600, 540, 1900, 200, 0.5)
     click("Everything Pro Gallery does", 3); shot("27h_guia"); click("Skip", 3)
-    click("Español", 3); shot("28_ajustes_es"); back(); shot("29_inicio_es")
-    click("Ajustes"); click("English", 3)
+    bajar("Español", 3); shot("28_ajustes_es"); back(); shot("29_inicio_es")
+    click("Ajustes"); bajar("English", 3)
     for _ in range(5): swipe(540, 1900, 540, 300, 200, 0.5)
     time.sleep(1); shot("30_pie")
     note(f"pie: {texts('Atlas')} {texts('Version')}")
-    for _ in range(3): swipe(540, 600, 540, 1900, 200, 0.5)
+    for _ in range(5): swipe(540, 600, 540, 1900, 200, 0.5)
     bajar("Storage"); shot("31_pesados")
     click("Folders"); shot("32_carpetas_peso"); back(); back()
 
@@ -559,7 +564,7 @@ def t_barra():
     time.sleep(3); p = find("Settings"); note(f"ajustes: {p}")
     swipe(540, 1700, 540, 1500, 200, 0.2); swipe(540, 1500, 540, 1900, 100, 0.1)
     if p: tap(*p, 3)
-    note(f"la rueda responde con la barra visible: {find('Theme') is not None}")
+    note(f"la rueda responde con la barra visible: {find('Private vault') is not None}")
     shot("94_ajustes_tras_deslizar")
 
 for test in [t_inicio, t_portada, t_foto, t_video, t_pistas, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_unir, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
