@@ -456,9 +456,7 @@ def t_ancho():
     adb("push", "video_ancho.mp4", "/sdcard/Pictures/Videos/video_ancho.mp4")
     sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Videos/video_ancho.mp4")
     time.sleep(3); fresh(); seccion("Videos", 4); click("video_ancho", 4, has=True); shot("39_ancho_vertical")
-    tap(540, 500, 1)
-    if find("Rotate") is None: tap(540, 500, 1)
-    if find("Rotate") is None: tap(540, 500, 0.3)
+    mostrar_controles(); tap(540, 1137, 1.0); mostrar_controles()
     click("Rotate", 2); time.sleep(5); shot("40_ancho_horizontal")
     back(3); alive("tras video ancho")
 
@@ -536,8 +534,8 @@ def t_duplicados():
 
 def t_renombrar():
     fresh()
-    f = [p for p in fotos_en_pantalla() if 300 < p[2] < 1900]
-    if len(f) < 2: swipe(540, 1600, 540, 900, 700, 2); f = [p for p in fotos_en_pantalla() if 300 < p[2] < 1900]
+    f = [p for p in fotos_en_pantalla() if 300 < p[2] < 1350]
+    if len(f) < 2: swipe(540, 1600, 540, 900, 700, 2); f = [p for p in fotos_en_pantalla() if 300 < p[2] < 1350]
     note(f"para renombrar: {[p[0] for p in f[:2]]}")
     if len(f) < 2: return
     swipe(f[0][1], f[0][2], f[0][1], f[0][2], 900); tap(f[1][1], f[1][2], 1)
