@@ -808,11 +808,11 @@ private fun AdjustPanel(st: EditState, idx: Int, onIdx: (Int) -> Unit, onLive: (
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
-                        Modifier.size(46.dp).clip(CircleShape)
+                        Modifier.size(54.dp).clip(RoundedCornerShape(16.dp))
                             .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                            .border(if (used && !on) 2.dp else 0.dp, if (used && !on) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
+                            .border(if (used && !on) 2.dp else 0.dp, if (used && !on) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center
-                    ) { Icon(ad.icon, null, Modifier.size(22.dp), tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) }
+                    ) { Icon(ad.icon, null, Modifier.size(26.dp), tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) }
                     Text(label(ad.label), fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

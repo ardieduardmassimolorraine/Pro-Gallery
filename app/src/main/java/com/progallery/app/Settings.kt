@@ -38,7 +38,7 @@ fun SettingsScreen(vm: GalleryVM) {
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         Header(tr("Settings", "Ajustes"), "${countLabel(vm.all.size)}  ·  ${fmtSize(total)}", back = { vm.pop() }) {}
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).navigationBarsPadding()) {
+        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             Spacer(Modifier.height(6.dp))
             // lo que se usa de verdad, en cuadros grandes
             TileRow {

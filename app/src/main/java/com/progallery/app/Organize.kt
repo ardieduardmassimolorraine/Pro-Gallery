@@ -320,54 +320,56 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
             muted = !muted
             player.volume = if (muted) 0f else 1f
         }
-        Text(
-            tr("Tap or drag to a folder  ·  hold a folder to pin it", "Toca o arrastra a una carpeta  ·  mantén una para fijarla"),
-            Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        LazyRow(
-            state = row,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).onGloballyPositioned { rowBounds = it.boundsInRoot() },
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item {
-                Folder(tr("New", "Nueva"), false, false, { creating = true }, {}) {
-                    Box(Modifier.fillMaxSize().background(Accent), contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onPrimary) }
-                }
-            }
-            items(extra.filter { e -> albums.none { it.dir == e } }, key = { "n:$it" }) { d ->
-                Folder(File(d).name, hover == d, false, { saveTo(d) }, {}, Modifier.onGloballyPositioned { bounds[d] = it.boundsInRoot() }) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) { Icon(Icons.Default.Folder, null) }
-                }
-            }
-            items(albums, key = { it.dir }) { a ->
-                DisposableEffect(a.dir) { onDispose { bounds.remove(a.dir) } }
-                Folder(a.name, hover == a.dir, a.dir in vm.pinned, { saveTo(a.dir) }, { folderMenu = a }, Modifier.onGloballyPositioned { bounds[a.dir] = it.boundsInRoot() }) {
-                    Photo(a.cover, Modifier.fillMaxSize())
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Decision(
-                Icons.Default.Delete, tr("Delete", "Eliminar"), if (toDelete.isEmpty()) "" else "${toDelete.size} · ${fmtSize(freed)}", RED,
-                grow = { if (bumped == 1) bump.value else 1f }, lit = { swipeAmount() < -0.45f || flying == 1 }
-            ) { throwAway(1) }
-            val liked = cur != null && cur.path in vm.favorites
-            Box(
-                Modifier.size(66.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { cur?.let { vm.toggleFavorite(listOf(it.path)) } },
-                contentAlignment = Alignment.Center
+        if (cur != null) {
+            Text(
+                tr("Tap or drag to a folder  ·  hold a folder to pin it", "Toca o arrastra a una carpeta  ·  mantén una para fijarla"),
+                Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LazyRow(
+                state = row,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).onGloballyPositioned { rowBounds = it.boundsInRoot() },
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder, tr("Favorite", "Favorito"), Modifier.size(30.dp),
-                    tint = if (liked) Color(0xFFFF4D78) else MaterialTheme.colorScheme.onSurface
-                )
+                item {
+                    Folder(tr("New", "Nueva"), false, false, { creating = true }, {}) {
+                        Box(Modifier.fillMaxSize().background(Accent), contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onPrimary) }
+                    }
+                }
+                items(extra.filter { e -> albums.none { it.dir == e } }, key = { "n:$it" }) { d ->
+                    Folder(File(d).name, hover == d, false, { saveTo(d) }, {}, Modifier.onGloballyPositioned { bounds[d] = it.boundsInRoot() }) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) { Icon(Icons.Default.Folder, null) }
+                    }
+                }
+                items(albums, key = { it.dir }) { a ->
+                    DisposableEffect(a.dir) { onDispose { bounds.remove(a.dir) } }
+                    Folder(a.name, hover == a.dir, a.dir in vm.pinned, { saveTo(a.dir) }, { folderMenu = a }, Modifier.onGloballyPositioned { bounds[a.dir] = it.boundsInRoot() }) {
+                        Photo(a.cover, Modifier.fillMaxSize())
+                    }
+                }
             }
-            val kept = history.count { it.type == 2 }
-            Decision(
-                Icons.Default.Check, tr("Keep", "Conservar"), if (kept == 0) "" else "$kept", GREEN,
-                grow = { if (bumped == 2) bump.value else 1f }, lit = { swipeAmount() > 0.45f || flying == 2 }
-            ) { throwAway(2) }
+            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Decision(
+                    Icons.Default.Delete, tr("Delete", "Eliminar"), if (toDelete.isEmpty()) "" else "${toDelete.size} · ${fmtSize(freed)}", RED,
+                    grow = { if (bumped == 1) bump.value else 1f }, lit = { swipeAmount() < -0.45f || flying == 1 }
+                ) { throwAway(1) }
+                val liked = cur != null && cur.path in vm.favorites
+                Box(
+                    Modifier.size(66.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { cur?.let { vm.toggleFavorite(listOf(it.path)) } },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder, tr("Favorite", "Favorito"), Modifier.size(30.dp),
+                        tint = if (liked) Color(0xFFFF4D78) else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                val kept = history.count { it.type == 2 }
+                Decision(
+                    Icons.Default.Check, tr("Keep", "Conservar"), if (kept == 0) "" else "$kept", GREEN,
+                    grow = { if (bumped == 2) bump.value else 1f }, lit = { swipeAmount() > 0.45f || flying == 2 }
+                ) { throwAway(2) }
+            }
         }
     }
 

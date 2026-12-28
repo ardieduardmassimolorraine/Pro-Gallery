@@ -1,1 +1,1 @@
-t_inicio t_disenos t_boveda t_organizar t_ajustes t_seleccion t_editor t_barra
+t_video t_organizar t_ajustes t_editor t_unir t_p30
