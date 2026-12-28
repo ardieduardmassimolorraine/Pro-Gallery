@@ -52,6 +52,10 @@ def mantener(label, **kw):
     note(f"mantener {label}: {p}")
     if p: swipe(p[0], p[1], p[0], p[1], 900)
     return p
+def tocar_buscador():
+    p = find("Name, folder", True) or find("Nombre, carpeta", True)
+    note(f"campo de busqueda: {p}")
+    if p: tap(*p, 1.5)
 def escribir(campo, texto):
     if click(campo, 1.5): sh(f"input text {texto}"); time.sleep(1.5)
 def crear_pin(boton):
@@ -207,8 +211,7 @@ def t_video():
     if find("Mini player") is None: tap(540, 700, 1)
     click("Mini player", 5); shot("09e_mini"); note(f"mini: {re.findall(r'mPictureInPicture.*|mBounds.*', sh('dumpsys activity activities'))[:2]}")
     sh(f"am start -n {PKG}/.MainActivity"); time.sleep(4)
-    tap(540, 1137, 1.0)
-    if find("Rotate") is None: tap(540, 700, 1)
+    mostrar_controles(); tap(540, 1137, 1.0); mostrar_controles()
     click("Rotate", 4); shot("09_horizontal"); tap(1100, 400, 1.2); shot("10_horizontal_controles")
     back(3); alive("volver de video")
     note(f"un atras sale del video: {find('Rotate') is None and find('Search') is not None}")
@@ -228,9 +231,10 @@ def t_pistas():
     note(f"subtitulos cargados solos: {texts('.srt')}")
     click("Large", 2); back(); shot("76b_letra_grande")
     # zoom con dos dedos y fijar el encuadre
-    pellizco(540, 1100, 200, 800); shot("77_zoom")
+    # por encima de los botones del centro
+    pellizco(540, 700, 200, 800); shot("77_zoom")
     note(f"zoom: {texts('×')} fijar={find('Lock frame') is not None}")
-    swipe(540, 1100, 250, 900, 400, 1.5); shot("77b_zoom_movido")
+    swipe(540, 800, 250, 600, 400, 1.5); shot("77b_zoom_movido")
     click("Lock frame", 1.5); note(f"encuadre fijo: {find('Unlock frame') is not None}")
     a = pagina(); swipe(950, 900, 100, 900, 200, 3); shot("77c_fijo_tras_deslizar")
     note(f"con encuadre fijo no cambia de video: {a} -> {pagina()}")
@@ -294,7 +298,7 @@ def t_boveda():
 
 def t_buscar():
     fresh(); click("Search"); shot("20_buscar")
-    tap(540, 200, 1.5); shot("20b_teclado"); sh("input text vacaciones"); time.sleep(3); shot("21_resultados")
+    tocar_buscador(); shot("20b_teclado"); sh("input text vacaciones"); time.sleep(3); shot("21_resultados")
     note(f"resultados: {texts('results')}")
     back(); back(); alive("tras buscar")
     if find("Search") is None: back()
@@ -324,7 +328,7 @@ def t_ajustes():
         for _ in range(3): swipe(950, p[1], 150, p[1], 250, 1)
     click("theme Midnight", 2); shot("27d_oscuro"); back(); shot("27e_inicio_oscuro")
     seccion("Albums", 3); shot("27f_albumes_oscuro"); seccion("Videos", 4); shot("27g_videos_oscuro")
-    seccion("Photos", 3); click("Settings", 3); p = find("theme Midnight")
+    seccion("Gallery", 3); click("Settings", 3); p = find("theme Midnight")
     if p:
         for _ in range(3): swipe(150, p[1], 950, p[1], 250, 1)
     click("theme Snow", 2)
@@ -334,6 +338,7 @@ def t_ajustes():
     for _ in range(5): swipe(540, 1900, 540, 300, 200, 0.5)
     time.sleep(1); shot("30_pie")
     note(f"pie: {texts('Atlas')} {texts('Version')}")
+    for _ in range(3): swipe(540, 600, 540, 1900, 200, 0.5)
     bajar("Storage"); shot("31_pesados")
     click("Folders"); shot("32_carpetas_peso"); back(); back()
 
@@ -379,7 +384,7 @@ def t_portada():
     note(f"mantener carpeta abre opciones: {find('Pin to the top') is not None or find('Unpin') is not None}")
     click("Pin to the top"); shot("54_carpeta_fijada")
     # usar de portada y volver a la automática
-    seccion("Photos", 3); abrir_mas("Use as cover"); click("More", 2); shot("54b_quitar_portada")
+    seccion("Gallery", 3); abrir_mas("Use as cover"); click("More", 2); shot("54b_quitar_portada")
     note(f"se puede quitar la portada: {find('Remove cover') is not None}")
     click("Remove cover", 2)
 
@@ -530,8 +535,10 @@ def t_duplicados():
     click("Move ", 6, True); note(f"borrar copias sobrantes: fotos {n0}->{total()}")
 
 def t_renombrar():
-    fresh(); swipe(540, 1600, 540, 900, 700, 2)
-    f = [p for p in fotos_en_pantalla() if 300 < p[2] < 1500]
+    fresh()
+    f = [p for p in fotos_en_pantalla() if 300 < p[2] < 1900]
+    if len(f) < 2: swipe(540, 1600, 540, 900, 700, 2); f = [p for p in fotos_en_pantalla() if 300 < p[2] < 1900]
+    note(f"para renombrar: {[p[0] for p in f[:2]]}")
     if len(f) < 2: return
     swipe(f[0][1], f[0][2], f[0][1], f[0][2], 900); tap(f[1][1], f[1][2], 1)
     click("Rename", 2)

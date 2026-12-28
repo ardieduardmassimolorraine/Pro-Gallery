@@ -104,6 +104,9 @@ fun VideoPage(
 ) {
     val ctx = LocalContext.current
     val activity = ctx.findActivity()
+    // letra de tamaño fijo (como en los buenos reproductores), más pequeña si la ventana es chica (mini reproductor)
+    val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val subtitleSp = minOf(17f, screenHeight * 0.045f) * subtitleScale
     val audio = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVol = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
     var hud by remember { mutableStateOf<Hud?>(null) }
@@ -179,11 +182,13 @@ fun VideoPage(
             modifier = Modifier.fillMaxSize(),
             factory = {
                 SubtitleView(it).apply {
+                    // un archivo de subtítulos no puede imponer letras gigantes
+                    setApplyEmbeddedFontSizes(false)
                     setStyle(CaptionStyleCompat(android.graphics.Color.WHITE, 0, 0, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
                 }
             },
             update = {
-                it.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleScale)
+                it.setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, subtitleSp)
                 // con los controles a la vista suben para que no queden tapados
                 it.setBottomPaddingFraction(if (raiseSubtitles) 0.3f else 0.08f)
                 it.setCues(cues)
