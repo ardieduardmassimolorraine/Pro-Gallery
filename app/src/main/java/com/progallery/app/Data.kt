@@ -11,10 +11,11 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
+import androidx.compose.runtime.Immutable
 import java.io.File
-import java.io.FileInputStream
 import java.security.MessageDigest
 
+@Immutable
 data class Media(
     val id: Long,
     val uri: Uri,
@@ -31,6 +32,7 @@ data class Media(
     val dir: String get() = File(path).parent ?: ""
 }
 
+@Immutable
 data class Album(val dir: String, val name: String, val items: List<Media>, val cover: Media)
 
 class Prefs(ctx: Context) {
@@ -43,12 +45,27 @@ class Prefs(ctx: Context) {
     private fun set(k: String) = sp.getStringSet(k, emptySet())?.toSet() ?: emptySet()
     private fun put(k: String, v: Set<String>) = sp.edit().putStringSet(k, v.toSet()).apply()
 
+    init {
+        // versión 6: todos estrenan el diseño "Cine" (después se puede cambiar en Vista)
+        if (int("design", 0) < 6) sp.edit().putInt("design", 6).putInt("viewMode", MODE_CINE).putInt("columns", 3).apply()
+        // versión 8: temas nuevos (se empieza en claro) y álbumes nuevos
+        if (int("design", 0) < 8) sp.edit().putInt("design", 8).putInt("theme", 0).putInt("albumMode", 0).apply()
+        // versión 9: quedan dos temas; quien usaba uno oscuro sigue en oscuro
+        if (int("design", 0) < 9) sp.edit().putInt("design", 9).putInt("theme", if (int("theme", 0) >= 5) 1 else 0).apply()
+    }
+
+    var hero: Boolean get() = bool("hero", true); set(v) = put("hero", v)
     var theme: Int get() = int("theme", 0); set(v) = put("theme", v)
     var spanish: Boolean get() = bool("spanish", false); set(v) = put("spanish", v)
     var columns: Int get() = int("columns", 3); set(v) = put("columns", v)
-    var videoColumns: Int get() = int("videoColumns", 1); set(v) = put("videoColumns", v)
+    var videoColumns: Int get() = int("videoColumns", 2); set(v) = put("videoColumns", v)
+    var videoMode: Int get() = int("videoMode", 0); set(v) = put("videoMode", v)
+    var albumMode: Int get() = int("albumMode", 0); set(v) = put("albumMode", v)
+    var favMode: Int get() = int("favMode", MODE_GRID); set(v) = put("favMode", v)
+    var slideSeconds: Int get() = int("slideSeconds", 3); set(v) = put("slideSeconds", v)
+    var fingerprint: Boolean get() = bool("fingerprint", false); set(v) = put("fingerprint", v)
     var albumColumns: Int get() = int("albumColumns", 2); set(v) = put("albumColumns", v)
-    var viewMode: Int get() = int("viewMode", 0); set(v) = put("viewMode", v)
+    var viewMode: Int get() = int("viewMode", MODE_CINE); set(v) = put("viewMode", v)
     var sortBy: Int get() = int("sortBy", 0); set(v) = put("sortBy", v)
     var sortDesc: Boolean get() = bool("sortDesc", true); set(v) = put("sortDesc", v)
     var bgPlay: Boolean get() = bool("bgPlay", true); set(v) = put("bgPlay", v)
@@ -56,8 +73,35 @@ class Prefs(ctx: Context) {
     var gap: Int get() = int("gap", 1); set(v) = put("gap", v)
     var animations: Boolean get() = bool("animations", true); set(v) = put("animations", v)
     var startTab: Int get() = int("startTab", 0); set(v) = put("startTab", v)
-    var topFolders: Boolean get() = bool("topFolders", true); set(v) = put("topFolders", v)
-    var pinHash: String? get() = sp.getString("pinHash", null); set(v) { sp.edit().putString("pinHash", v).apply() }
+    /** selector Cine / Cuadros / Mosaico / Lista arriba de las fotos */
+    var showBar: Boolean get() = bool("showBar", true); set(v) = put("showBar", v)
+    /** ya vio la guía de inicio */
+    var toured: Boolean get() = bool("toured", false); set(v) = put("toured", v)
+    /** videos fijados (la carpeta fijada va aparte, en [pinned]) */
+    var pinnedVideos: Set<String> get() = set("pinnedVideos"); set(v) = put("pinnedVideos", v)
+    /** tamaño de los subtítulos: 0 pequeño, 1 normal, 2 grande */
+    var subtitleSize: Int get() = int("subtitleSize", 1); set(v) = put("subtitleSize", v)
+    /** dónde se quedó cada video largo (para seguir viendo) */
+    fun resumeAt(path: String): Long = sp.getLong("resume:$path", 0L)
+    fun setResume(path: String, ms: Long) {
+        sp.edit().apply { if (ms > 0) putLong("resume:$path", ms) else remove("resume:$path") }.apply()
+    }
+    /** El PIN también se anota dentro de la carpeta de la bóveda: borrar los datos de la app no la abre. */
+    var pinHash: String?
+        get() = try { File(Vault.root(), ".pin").takeIf { it.exists() }?.readText()?.trim()?.ifEmpty { null } } catch (e: Exception) { null }
+            ?: sp.getString("pinHash", null)
+        set(v) {
+            sp.edit().putString("pinHash", v).apply()
+            try {
+                val dir = Vault.root().apply { mkdirs() }
+                if (v == null) File(dir, ".pin").delete() else File(dir, ".pin").writeText(v)
+            } catch (e: Exception) { }
+        }
+
+    /** portada elegida a mano para una carpeta: carpeta -> archivo */
+    var covers: Map<String, String>
+        get() = set("covers").mapNotNull { val i = it.indexOf('\t'); if (i < 0) null else it.substring(0, i) to it.substring(i + 1) }.toMap()
+        set(v) = put("covers", v.map { it.key + "\t" + it.value }.toSet())
     var favorites: Set<String> get() = set("favorites"); set(v) = put("favorites", v)
     var pinned: Set<String> get() = set("pinned"); set(v) = put("pinned", v)
 
@@ -280,17 +324,58 @@ object Repo {
         return f
     }
 
-    fun resize(ctx: Context, m: Media, pct: Int): File {
-        val bmp = loadBitmap(m.path, scale = pct / 100f)
-        val f = File(m.path)
-        return saveBitmap(ctx, bmp, f.parentFile ?: f, f.nameWithoutExtension + "_" + pct + "pct", m.mime == "image/png")
+    /** Ancho y alto tal como se ve la foto (ya girada según sus datos). */
+    fun imageSize(path: String): Pair<Int, Int> {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(path, o)
+        val turned = try {
+            val r = android.media.ExifInterface(path).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)
+            r in 5..8
+        } catch (e: Exception) { false }
+        return if (turned) o.outHeight to o.outWidth else o.outWidth to o.outHeight
     }
 
-    fun setWallpaper(ctx: Context, m: Media, which: Int): Boolean = try {
-        FileInputStream(m.path).use { WallpaperManager.getInstance(ctx).setStream(it, null, true, which) }
-        true
+    fun resize(ctx: Context, m: Media, width: Int, height: Int): File {
+        val src = ImageDecoder.createSource(File(m.path))
+        val bmp = ImageDecoder.decodeBitmap(src) { dec, _, _ ->
+            dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            dec.setTargetSize(width.coerceIn(1, 10000), height.coerceIn(1, 10000))
+        }
+        val f = File(m.path)
+        return saveBitmap(ctx, bmp, f.parentFile ?: f, f.nameWithoutExtension + "_" + width + "x" + height, m.mime == "image/png")
+    }
+
+    fun setWallpaper(ctx: Context, bmp: Bitmap, which: Int): Boolean = try {
+        val wm = WallpaperManager.getInstance(ctx)
+        // "Ambas" se pone en dos pasos: hay teléfonos (Huawei entre ellos) que con las dos
+        // señales juntas solo cambian el fondo de inicio y dejan igual la pantalla de bloqueo
+        var ok = true
+        for (flag in intArrayOf(WallpaperManager.FLAG_SYSTEM, WallpaperManager.FLAG_LOCK)) {
+            if (which and flag != 0) ok = wm.setBitmap(bmp, null, true, flag) != 0 && ok
+        }
+        ok
     } catch (e: Exception) {
+        android.util.Log.e("ProGallery", "wallpaper", e)
         false
+    }
+
+    /** Guarda como foto el instante [ms] de un video. */
+    fun grabFrame(ctx: Context, m: Media, ms: Long): File? {
+        val r = android.media.MediaMetadataRetriever()
+        return try {
+            r.setDataSource(m.path)
+            // algunos videos no entregan el cuadro exacto: se toma el más cercano que sí se pueda
+            val bmp = r.getFrameAtTime(ms * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST)
+                ?: r.getFrameAtTime(ms * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: return null
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "ProGallery")
+            saveBitmap(ctx, bmp, dir, File(m.path).nameWithoutExtension + "_" + (ms / 1000) + "s", false)
+        } catch (e: Exception) {
+            android.util.Log.e("ProGallery", "frame", e)
+            null
+        } finally {
+            r.release()
+        }
     }
 }
 
@@ -360,7 +445,7 @@ class Store(private val folder: String) {
         val files = d.listFiles() ?: return emptyList()
         val out = ArrayList<Media>()
         for (f in files) {
-            if (!f.isFile || f.name == ".nomedia" || f.name == "index.tsv") continue
+            if (!f.isFile || f.name == ".nomedia" || f.name == ".pin" || f.name == "index.tsv") continue
             val mime = mimeOf(f.name)
             val video = mime.startsWith("video")
             if (!video && !mime.startsWith("image")) continue
@@ -427,7 +512,7 @@ class Store(private val folder: String) {
         val limit = System.currentTimeMillis() - maxAgeDays * 86_400_000L
         var n = 0
         for (f in files) {
-            if (!f.isFile || f.name == ".nomedia" || f.name == "index.tsv") continue
+            if (!f.isFile || f.name == ".nomedia" || f.name == ".pin" || f.name == "index.tsv") continue
             val ts = f.name.substringBefore('_').toLongOrNull() ?: continue
             if (ts < limit && f.delete()) {
                 index.remove(f.name)

@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.view.Gravity
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,10 +26,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +51,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.material3.Surface
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,16 +124,22 @@ class Sel {
     fun clear() { paths = emptySet() }
 }
 
-/** Hoja inferior que abre completa y deja libre la zona de los botones de Android. */
+/** Tarjeta de opciones abajo: aparece con un fundido, sin subir deslizándose. */
 @Composable
 fun BottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val nav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceVariant
-    ) {
-        Column(Modifier.padding(bottom = nav), content = content)
+    val height = LocalConfiguration.current.screenHeightDp
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            window?.setGravity(Gravity.BOTTOM)
+            window?.setWindowAnimations(android.R.style.Animation_Toast)
+        }
+        Surface(
+            Modifier.fillMaxWidth().heightIn(max = (height * 0.86f).dp),
+            shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Column(Modifier.padding(top = 18.dp), content = content)
+        }
     }
 }
 
@@ -160,9 +169,9 @@ fun TextInputDialog(title: String, initial: String, okLabel: String, onDismiss: 
 @Composable
 fun CircleBtn(icon: ImageVector, label: String, tint: Color = Color.Unspecified, onClick: () -> Unit) {
     Box(
-        Modifier.padding(start = 6.dp).size(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable { onClick() },
+        Modifier.padding(start = 4.dp).size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable { onClick() },
         contentAlignment = Alignment.Center
-    ) { Icon(icon, label, Modifier.size(21.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurface else tint) }
+    ) { Icon(icon, label, Modifier.size(23.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurface else tint) }
 }
 
 /** Selector de carpeta con portadas. */
@@ -182,7 +191,7 @@ fun AlbumPickerDialog(vm: GalleryVM, title: String, onDismiss: () -> Unit, onPic
             item {
                 Column(Modifier.clickable { creating = true }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Accent), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Add, null, Modifier.size(34.dp), tint = Color.White)
+                        Icon(Icons.Default.Add, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.onPrimary)
                     }
                     Text(tr("New folder", "Nueva carpeta"), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
                 }

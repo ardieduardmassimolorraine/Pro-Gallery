@@ -1,12 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <!-- una P cuya panza es una foto: sol y montañas. Encogida para caber en cualquier forma de icono -->
-    <group android:pivotX="55.5" android:pivotY="54.5" android:scaleX="0.9" android:scaleY="0.9"
-        android:translateX="-1.5" android:translateY="-0.5">
-        <path android:fillColor="#FFFFFF" android:pathData="M37,28H59C71.2,28 80,36.5 80,48C80,59.5 71.2,68 59,68H51V74.5C51,78.1 48.1,81 44.5,81H37.5C33.9,81 31,78.1 31,74.5V34C31,30.7 33.7,28 37,28Z" />
-        <path android:fillColor="#FFB300" android:pathData="M63,42m-4.6,0a4.6,4.6 0,1 1,9.2 0a4.6,4.6 0,1 1,-9.2 0" />
-        <path android:fillColor="#D1002F" android:pathData="M41,60L53,43L60,52.5L63.5,49L72,60Z" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:rotation="-19" android:pivotX="54" android:pivotY="54">
+    <path android:pathData="M40,30h24a8,8 0 0 1 8,8v32a8,8 0 0 1 -8,8h-24a8,8 0 0 1 -8,-8v-32a8,8 0 0 1 8,-8z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="32" android:startY="30" android:endX="72" android:endY="78">
+                <item android:offset="0.0" android:color="#FF37E0D0" />
+                <item android:offset="1.0" android:color="#FF1C6FE8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    </group>
+    <group android:rotation="-4" android:pivotX="54" android:pivotY="54">
+    <path android:pathData="M42,29h24a8,8 0 0 1 8,8v32a8,8 0 0 1 -8,8h-24a8,8 0 0 1 -8,-8v-32a8,8 0 0 1 8,-8z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="34" android:startY="29" android:endX="74" android:endY="77">
+                <item android:offset="0.0" android:color="#FFFFD45C" />
+                <item android:offset="1.0" android:color="#FFFF8A3D" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    </group>
+    <group android:rotation="12" android:pivotX="54" android:pivotY="54">
+    <path android:pathData="M44,31h24a8,8 0 0 1 8,8v32a8,8 0 0 1 -8,8h-24a8,8 0 0 1 -8,-8v-32a8,8 0 0 1 8,-8z" android:fillColor="#FFFFFFFF" />
+    </group>
+    <group android:rotation="12" android:pivotX="54" android:pivotY="54">
+    <path android:pathData="M45,34h22a6,6 0 0 1 6,6v30a6,6 0 0 1 -6,6h-22a6,6 0 0 1 -6,-6v-30a6,6 0 0 1 6,-6z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="56" android:startY="34" android:endX="56" android:endY="76">
+                <item android:offset="0.0" android:color="#FF5B35C9" />
+                <item android:offset="0.5" android:color="#FFFF4F81" />
+                <item android:offset="1.0" android:color="#FFFFB347" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    </group>
+    <group android:rotation="12" android:pivotX="54" android:pivotY="54">
+    <path android:pathData="M53,56a8,8 0 1 0 16,0a8,8 0 1 0 -16,0z" android:fillColor="#FFFFF4C7" />
+    </group>
+    <group android:rotation="12" android:pivotX="54" android:pivotY="54">
+    <path android:pathData="M39,66 L50,55 L58,63 L64,58 L73,66 L73,70 a6,6 0 0 1 -6,6 L45,76 a6,6 0 0 1 -6,-6z" android:fillColor="#FF241457" />
     </group>
 </vector>

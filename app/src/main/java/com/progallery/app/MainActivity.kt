@@ -21,6 +21,10 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -45,10 +49,24 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             GalleryTheme(vm.themeIndex) {
+                SystemBars()
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     AppRoot(vm) { requestAccess() }
                 }
             }
+        }
+    }
+
+    /** Iconos de las barras del teléfono según el fondo: oscuros en los temas claros, blancos sobre foto. */
+    @Composable
+    private fun SystemBars() {
+        val theme = themeAt(if (vm.toured) vm.themeIndex else THEME_DARK)
+        val overPhoto = vm.screen is Screen.Viewer || vm.screen is Screen.Wallpaper
+        SideEffect {
+            val bars = WindowCompat.getInsetsController(window, window.decorView)
+            bars.isAppearanceLightStatusBars = !theme.dark && !overPhoto
+            bars.isAppearanceLightNavigationBars = !theme.dark && !overPhoto
+            window.decorView.setBackgroundColor(if (overPhoto) Color.BLACK else theme.bg.toArgb())
         }
     }
 
@@ -101,14 +119,16 @@ class MainActivity : ComponentActivity() {
 
     fun enterPip() {
         try {
-            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+            // Android solo acepta proporciones entre 1:2.39 y 2.39:1
+            val aspect = vm.pipAspect.coerceIn(0.42f, 2.38f)
+            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational((aspect * 1000).toInt(), 1000)).build())
         } catch (e: Exception) { }
     }
 
     override fun onStop() {
         super.onStop()
-        // la bóveda se vuelve a bloquear al salir de la app (no al entrar en mini pantalla)
-        if (!isInPictureInPictureMode) vm.vaultUnlocked = false
+        // la bóveda se cierra del todo al salir de la app o apagar la pantalla
+        vm.lockVault()
     }
 
     override fun onUserLeaveHint() {

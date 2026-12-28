@@ -6,6 +6,9 @@ import android.view.LayoutInflater
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -29,11 +32,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -67,12 +67,12 @@ import kotlin.math.abs
 /** type: 0 = movido, 1 = para eliminar, 2 = conservado */
 private data class Step(val m: Media, val type: Int, val newPath: String? = null, val dir: String? = null)
 
-private val RED = Color(0xFFFF1744)
-private val GREEN = Color(0xFF00E676)
+private val RED = Color(0xFFE5555B)
+private val GREEN = Color(0xFF2FA56F)
 
 /**
  * Organizar: toca una carpeta o arrastra la foto hasta ella para guardarla ahí.
- * Desliza a la izquierda para eliminar (rojo, se confirma al final) y a la derecha para conservar (verde).
+ * Desliza a la izquierda para eliminar (se confirma al final) y a la derecha para conservar.
  */
 @Composable
 fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
@@ -95,6 +95,12 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
     val row = rememberLazyListState()
     val offset = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     val toDelete = history.filter { it.type == 1 }.map { it.m }
+    val freed = toDelete.sumOf { it.size }
+    // la foto vuela hasta su botón (0 = en su sitio, 1 = guardada) y el botón la recibe con un saltito
+    val fly = remember { Animatable(0f) }
+    var flying by remember { mutableIntStateOf(0) }
+    val bump = remember { Animatable(1f) }
+    var bumped by remember { mutableIntStateOf(0) }
 
     // ---- reproductor de los videos ----
     val player = remember { ExoPlayer.Builder(ctx).setAudioAttributes(AudioAttributes.DEFAULT, true).build() }
@@ -163,14 +169,18 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
         busy = true
         player.pause()
         scope.launch {
-            // primero se ve el color (rojo o verde) y luego la tarjeta sale de la pantalla
+            flying = type
             val side = if (type == 1) -1f else 1f
-            offset.animateTo(Offset(side * 420f, offset.value.y), tween(130))
-            delay(110)
-            offset.animateTo(Offset(side * 1800f, offset.value.y), tween(170))
+            if (abs(offset.value.x) < 240f) offset.animateTo(Offset(side * 240f, offset.value.y), tween(130))
+            fly.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
             advance(Step(m, type))
             offset.snapTo(Offset.Zero)
+            fly.snapTo(0f)
+            flying = 0
             busy = false
+            bumped = type
+            bump.snapTo(1.12f)
+            bump.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium))
         }
     }
 
@@ -208,11 +218,6 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
 
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .drawBehind {
-                val a = swipeAmount()
-                if (a < 0f) drawRect(Brush.horizontalGradient(listOf(RED.copy(alpha = -a * 0.55f), Color.Transparent), endX = size.width * 0.7f))
-                if (a > 0f) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, GREEN.copy(alpha = a * 0.55f)), startX = size.width * 0.3f))
-            }
             .statusBarsPadding().navigationBarsPadding()
     ) {
         Header(
@@ -229,11 +234,19 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
         )
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).graphicsLayer { clip = false }, contentAlignment = Alignment.Center) {
             if (cur == null) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(tr("All done!", "¡Todo en orden!"), fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Button(onClick = { finish() }, Modifier.padding(top = 16.dp)) { Text(tr("Finish", "Terminar")) }
-                }
+                Summary(history.count { it.type == 2 }, history.count { it.type == 0 }, toDelete.size, freed) { finish() }
             } else key(cur.path) {
+                // la siguiente espera detrás y crece mientras se va la de arriba
+                queue.getOrNull(1)?.let { next ->
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val p = maxOf(abs(swipeAmount()), fly.value)
+                            val s = 0.9f + 0.1f * p
+                            scaleX = s; scaleY = s
+                            alpha = p
+                        }.clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) { Photo(next, Modifier.fillMaxSize(), full = true) }
+                }
                 var origin by remember { mutableStateOf(Offset.Zero) }
                 Box(
                     Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }
@@ -265,13 +278,15 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
                     Box(
                         Modifier.fillMaxSize()
                             .graphicsLayer {
-                                translationX = offset.value.x
-                                translationY = offset.value.y
-                                rotationZ = offset.value.x / 45f
-                                // se encoge al bajar hacia las carpetas
-                                val s = 1f - (offset.value.y / 1400f).coerceIn(0f, 0.6f)
+                                val t = fly.value
+                                val goX = if (flying == 1) -size.width * 0.32f else size.width * 0.32f
+                                translationX = offset.value.x * (1f - t) + goX * t
+                                translationY = offset.value.y * (1f - t) + size.height * 0.72f * t
+                                rotationZ = offset.value.x / 45f * (1f - t)
+                                // se encoge al bajar hacia las carpetas o al volar a su botón
+                                val s = (1f - (offset.value.y / 1400f).coerceIn(0f, 0.6f)) * (1f - 0.9f * t)
                                 scaleX = s; scaleY = s
-                                alpha = if (hover != null) 0.85f else 1f
+                                alpha = if (hover != null) 0.85f else 1f - t * t
                             }
                             .clip(RoundedCornerShape(28.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -295,8 +310,8 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
                             File(cur.dir).name + "  ·  " + cur.name + "  ·  " + fmtSize(cur.size), color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.align(Alignment.TopCenter).padding(10.dp).clip(CircleShape).background(Color(0xAA000000)).padding(horizontal = 14.dp, vertical = 6.dp)
                         )
-                        Stamp(RED, Icons.Default.Delete, tr("DELETE", "ELIMINAR"), -14f) { (-swipeAmount()).coerceAtLeast(0f) }
-                        Stamp(GREEN, Icons.Default.Check, tr("KEEP", "CONSERVAR"), 14f) { swipeAmount().coerceAtLeast(0f) }
+                        Stamp(RED, Icons.Default.Delete, tr("Delete", "Eliminar")) { (-swipeAmount()).coerceAtLeast(0f) }
+                        Stamp(GREEN, Icons.Default.Check, tr("Keep", "Conservar")) { swipeAmount().coerceAtLeast(0f) }
                     }
                 }
             }
@@ -305,39 +320,56 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
             muted = !muted
             player.volume = if (muted) 0f else 1f
         }
-        Text(
-            tr("Tap or drag to a folder  ·  hold a folder to pin it", "Toca o arrastra a una carpeta  ·  mantén una para fijarla"),
-            Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        LazyRow(
-            state = row,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).onGloballyPositioned { rowBounds = it.boundsInRoot() },
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item {
-                Folder(tr("New", "Nueva"), false, false, { creating = true }, {}) {
-                    Box(Modifier.fillMaxSize().background(Accent), contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, null, tint = Color.White) }
+        if (cur != null) {
+            Text(
+                tr("Tap or drag to a folder  ·  hold a folder to pin it", "Toca o arrastra a una carpeta  ·  mantén una para fijarla"),
+                Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LazyRow(
+                state = row,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).onGloballyPositioned { rowBounds = it.boundsInRoot() },
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Folder(tr("New", "Nueva"), false, false, { creating = true }, {}) {
+                        Box(Modifier.fillMaxSize().background(Accent), contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onPrimary) }
+                    }
+                }
+                items(extra.filter { e -> albums.none { it.dir == e } }, key = { "n:$it" }) { d ->
+                    Folder(File(d).name, hover == d, false, { saveTo(d) }, {}, Modifier.onGloballyPositioned { bounds[d] = it.boundsInRoot() }) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) { Icon(Icons.Default.Folder, null) }
+                    }
+                }
+                items(albums, key = { it.dir }) { a ->
+                    DisposableEffect(a.dir) { onDispose { bounds.remove(a.dir) } }
+                    Folder(a.name, hover == a.dir, a.dir in vm.pinned, { saveTo(a.dir) }, { folderMenu = a }, Modifier.onGloballyPositioned { bounds[a.dir] = it.boundsInRoot() }) {
+                        Photo(a.cover, Modifier.fillMaxSize())
+                    }
                 }
             }
-            items(extra.filter { e -> albums.none { it.dir == e } }, key = { "n:$it" }) { d ->
-                Folder(File(d).name, hover == d, false, { saveTo(d) }, {}, Modifier.onGloballyPositioned { bounds[d] = it.boundsInRoot() }) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) { Icon(Icons.Default.Folder, null) }
+            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Decision(
+                    Icons.Default.Delete, tr("Delete", "Eliminar"), if (toDelete.isEmpty()) "" else "${toDelete.size} · ${fmtSize(freed)}", RED,
+                    grow = { if (bumped == 1) bump.value else 1f }, lit = { swipeAmount() < -0.45f || flying == 1 }
+                ) { throwAway(1) }
+                val liked = cur != null && cur.path in vm.favorites
+                Box(
+                    Modifier.size(66.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { cur?.let { vm.toggleFavorite(listOf(it.path)) } },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder, tr("Favorite", "Favorito"), Modifier.size(30.dp),
+                        tint = if (liked) Color(0xFFFF4D78) else MaterialTheme.colorScheme.onSurface
+                    )
                 }
+                val kept = history.count { it.type == 2 }
+                Decision(
+                    Icons.Default.Check, tr("Keep", "Conservar"), if (kept == 0) "" else "$kept", GREEN,
+                    grow = { if (bumped == 2) bump.value else 1f }, lit = { swipeAmount() > 0.45f || flying == 2 }
+                ) { throwAway(2) }
             }
-            items(albums, key = { it.dir }) { a ->
-                DisposableEffect(a.dir) { onDispose { bounds.remove(a.dir) } }
-                Folder(a.name, hover == a.dir, a.dir in vm.pinned, { saveTo(a.dir) }, { folderMenu = a }, Modifier.onGloballyPositioned { bounds[a.dir] = it.boundsInRoot() }) {
-                    Photo(a.cover, Modifier.fillMaxSize())
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            Round(Icons.Default.Delete, tr("Delete", "Eliminar"), RED) { throwAway(1) }
-            Round(Icons.Default.Favorite, tr("Favorite", "Favorito"), if (cur != null && cur.path in vm.favorites) Color(0xFFFF4D78) else Color(0xFF3A3338)) {
-                cur?.let { vm.toggleFavorite(listOf(it.path)) }
-            }
-            Round(Icons.Default.Check, tr("Keep", "Conservar"), Color(0xFF00A152)) { throwAway(2) }
         }
     }
 
@@ -372,20 +404,74 @@ fun OrganizeScreen(vm: GalleryVM, source: List<Media>) {
     }
 }
 
-/** Sello de color que aparece sobre la foto al deslizar. */
+/** Etiqueta que aparece sobre la foto al deslizar y dice qué va a pasar. */
 @Composable
-private fun BoxScope.Stamp(color: Color, icon: ImageVector, text: String, angle: Float, amount: () -> Float) {
+private fun BoxScope.Stamp(color: Color, icon: ImageVector, text: String, amount: () -> Float) {
     Box(
-        Modifier.matchParentSize().graphicsLayer { alpha = amount() }
-            .background(color.copy(alpha = 0.45f)).border(6.dp, color, RoundedCornerShape(28.dp)),
+        Modifier.matchParentSize().graphicsLayer { alpha = (amount() * 1.6f).coerceAtMost(1f) }
+            .background(color.copy(alpha = 0.18f)).border(3.dp, color, RoundedCornerShape(28.dp)),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            Modifier.rotate(angle).border(4.dp, Color.White, RoundedCornerShape(18.dp)).padding(horizontal = 24.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Row(
+            Modifier.graphicsLayer { val s = 0.7f + 0.45f * amount(); scaleX = s; scaleY = s }
+                .clip(CircleShape).background(color).padding(horizontal = 26.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, null, Modifier.size(64.dp), tint = Color.White)
-            Text(text, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+            Icon(icon, null, Modifier.size(34.dp), tint = Color.White)
+            Text(text, Modifier.padding(start = 10.dp), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+}
+
+/** Botón largo de decidir: se enciende mientras la foto va hacia él. */
+@Composable
+private fun RowScope.Decision(
+    icon: ImageVector, label: String, detail: String, color: Color,
+    grow: () -> Float, lit: () -> Boolean, onClick: () -> Unit
+) {
+    val on by remember { derivedStateOf { lit() } }
+    Row(
+        Modifier.weight(1f).height(66.dp).graphicsLayer { val s = if (on) 1.05f else grow(); scaleX = s; scaleY = s }
+            .clip(RoundedCornerShape(22.dp)).background(if (on) color else color.copy(alpha = 0.16f)).clickable { onClick() },
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+    ) {
+        val ink = if (on) Color.White else color
+        Icon(icon, null, Modifier.size(28.dp), tint = ink)
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(label, color = ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            if (detail.isNotEmpty()) Text(detail, color = ink, fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+/** Al terminar: lo que se hizo, de un vistazo. */
+@Composable
+private fun Summary(kept: Int, moved: Int, deleted: Int, freed: Long, onFinish: () -> Unit) {
+    val pop = remember { Animatable(0.3f) }
+    LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(110.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape).background(GREEN),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Default.Check, null, Modifier.size(64.dp), tint = Color.White) }
+        Text(tr("All done!", "¡Todo en orden!"), Modifier.padding(top = 18.dp), fontSize = 28.sp, fontWeight = FontWeight.Black)
+        Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(kept to tr("kept", "conservadas"), moved to tr("moved", "movidas"), deleted to tr("to delete", "a eliminar")).forEach { (n, name) ->
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("$n", fontSize = 26.sp, fontWeight = FontWeight.Black)
+                    Text(name, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (freed > 0) Text(
+            tr("You will free ${fmtSize(freed)}", "Vas a liberar ${fmtSize(freed)}"),
+            Modifier.padding(top = 14.dp), fontSize = 15.sp, fontWeight = FontWeight.Bold
+        )
+        Button(onClick = onFinish, Modifier.fillMaxWidth().padding(top = 22.dp).height(56.dp), shape = RoundedCornerShape(18.dp)) {
+            Text(tr("Finish", "Terminar"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -422,8 +508,8 @@ private fun Folder(
     name: String, hot: Boolean, pinned: Boolean, onClick: () -> Unit, onLong: () -> Unit, modifier: Modifier = Modifier,
     cover: @Composable () -> Unit
 ) {
-    Column(modifier.width(72.dp).combinedClickable(onClick = onClick, onLongClick = onLong), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(if (hot) 72.dp else 64.dp)) {
+    Column(modifier.width(78.dp).combinedClickable(onClick = onClick, onLongClick = onLong), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(if (hot) 78.dp else 70.dp)) {
             Box(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp))
                     .then(if (hot) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier)
@@ -431,15 +517,8 @@ private fun Folder(
             if (pinned) Box(
                 Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.PushPin, tr("Pinned", "Fijado"), Modifier.size(13.dp), tint = Color.White) }
+            ) { Icon(Icons.Default.PushPin, tr("Pinned", "Fijado"), Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onPrimary) }
         }
-        Text(name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-    }
-}
-
-@Composable
-private fun Round(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
-    Box(Modifier.size(52.dp).clip(CircleShape).background(color).clickable { onClick() }, contentAlignment = Alignment.Center) {
-        Icon(icon, label, tint = Color.White)
+        Text(name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
     }
 }

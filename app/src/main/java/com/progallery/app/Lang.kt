@@ -17,8 +17,17 @@ private val DATA_LABELS = mapOf(
     "Libre" to "Free", "Exposición" to "Exposure", "Brillo" to "Brightness", "Contraste" to "Contrast",
     "Saturación" to "Saturation", "Calidez" to "Warmth", "Tinte" to "Tint", "Luces" to "Highlights",
     "Sombras" to "Shadows", "Desvanecer" to "Fade", "Viñeta" to "Vignette", "Grano" to "Grain",
-    "Nitidez" to "Sharpness", "Vívido" to "Vivid", "Cálido" to "Warm", "Frío" to "Cool", "B&N" to "B&W",
-    "Cine" to "Cinema", "Dramático" to "Dramatic", "Desvanecido" to "Faded", "Neón" to "Neon"
+    "Nitidez" to "Sharpness",
+    // filtros
+    "Vívido" to "Vivid", "Retrato" to "Portrait", "Dorado" to "Golden", "Cine" to "Cinema", "Película" to "Film",
+    "Mate" to "Matte", "Atardecer" to "Sunset", "Bosque" to "Forest", "Frío" to "Cool", "Noche" to "Night",
+    "B&N" to "B&W", "Plata" to "Silver",
+    // marcos
+    "Sin marco" to "No frame", "Desenfoque" to "Blur", "Blanco" to "White", "Negro" to "Black",
+    "Redondeado" to "Rounded", "Línea" to "Line", "Rollo" to "Film strip", "Pantalla de cine" to "Cinema bars",
+    // estilos de letra
+    "Simple" to "Clean", "Fuerte" to "Strong", "Elegante" to "Elegant", "A mano" to "Script",
+    "Máquina" to "Typewriter", "Póster" to "Poster"
 )
 
 /** Nombres guardados como datos en el editor (en español): se muestran en el idioma elegido. */

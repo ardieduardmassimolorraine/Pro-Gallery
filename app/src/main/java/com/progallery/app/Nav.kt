@@ -48,6 +48,11 @@ fun AppRoot(vm: GalleryVM, onRequestAccess: () -> Unit) {
         PermissionScreen(onRequestAccess)
         return
     }
+    // la primera vez se muestra todo lo que se puede hacer
+    if (!vm.toured) {
+        TourScreen(vm)
+        return
+    }
     BackHandler(enabled = vm.stack.size > 1) { vm.pop() }
 
     val holder = rememberSaveableStateHolder()
@@ -74,7 +79,18 @@ fun AppRoot(vm: GalleryVM, onRequestAccess: () -> Unit) {
                 is Screen.Storage -> StorageScreen(vm)
                 is Screen.Trash -> TrashScreen(vm)
                 is Screen.Settings -> SettingsScreen(vm)
+                is Screen.Wallpaper -> WallpaperScreen(vm, s.media)
+                is Screen.Duplicates -> DuplicatesScreen(vm)
+                is Screen.Connect -> ConnectScreen(vm)
+                is Screen.Collage -> CollageScreen(vm, s.items)
             }
+        }
+    }
+
+    vm.pendingHide?.let { (items, done) ->
+        NewPinDialog(vm, onDismiss = { vm.pendingHide = null }) {
+            vm.pendingHide = null
+            vm.hide(items, done)
         }
     }
 }
@@ -92,8 +108,8 @@ fun PermissionScreen(onRequest: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Text(
             tr(
-                "To show your photos and videos, move them between folders and hide them safely, I need access to your files. Everything stays on your phone: the app does not use the internet.",
-                "Para mostrar tus fotos y videos, moverlos entre carpetas y ocultarlos sin riesgo de perderlos, necesito acceso a tus archivos. Todo se queda en tu teléfono: la app no usa internet."
+                "To show your photos and videos, move them between folders and hide them safely, I need access to your files. Nothing is uploaded anywhere: your files stay on your phone.",
+                "Para mostrar tus fotos y videos, moverlos entre carpetas y ocultarlos sin riesgo de perderlos, necesito acceso a tus archivos. Nada se sube a internet: tus archivos se quedan en tu teléfono."
             ),
             textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant
         )

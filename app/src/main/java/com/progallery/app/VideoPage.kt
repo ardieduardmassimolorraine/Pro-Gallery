@@ -3,6 +3,7 @@ package com.progallery.app
 import android.content.Context
 import android.media.AudioManager
 import android.view.LayoutInflater
+import android.view.View
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -13,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -20,16 +23,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,38 +44,92 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** El zoom libre con dos dedos. [frozen]: el encuadre queda fijo y los dedos vuelven a su trabajo normal. */
+class VideoZoom {
+    var scale by mutableFloatStateOf(1f)
+        private set
+    var offset by mutableStateOf(Offset.Zero)
+        private set
+    var frozen by mutableStateOf(false)
+    val zoomed: Boolean get() = scale > 1.01f
+
+    fun reset() { scale = 1f; offset = Offset.Zero; frozen = false }
+
+    /** [center]: punto entre los dedos, medido desde el medio de la pantalla */
+    fun move(zoom: Float, pan: Offset, center: Offset, width: Int, height: Int) {
+        val next = (scale * zoom).coerceIn(1f, 8f)
+        val grown = next / scale
+        val o = center - (center - offset) * grown + pan
+        val maxX = width * (next - 1f) / 2f
+        val maxY = height * (next - 1f) / 2f
+        scale = next
+        offset = Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
+    }
+
+    fun settle() { if (scale < 1.06f) reset() }
+}
+
+/** La vista del video que se está viendo: de aquí sale la imagen al instante al capturar un cuadro. */
+class VideoSurface {
+    var view: PlayerView? = null
+    fun picture(): android.graphics.Bitmap? = (view?.videoSurfaceView as? android.view.TextureView)?.let { t ->
+        if (!t.isAvailable) null else try { t.bitmap } catch (e: Throwable) { null }
+    }
+}
+
 private class Hud(val brightness: Boolean, val level: Float, val tick: Long = System.nanoTime())
+/** a dónde irá el video mientras se desliza abajo */
+private class Scrub(val target: Long, val from: Long, val duration: Long)
 
 /**
  * El video a pantalla completa y sus gestos: toque = controles, doble toque = ±10 s, mantener = 2x,
- * arriba/abajo = brillo (izquierda) y volumen (derecha), pellizco = llenar la pantalla.
- * Deslizar en horizontal pasa al siguiente archivo.
+ * arriba/abajo = brillo (izquierda) y volumen (derecha), pellizco = zoom libre (con un dedo se mueve).
+ * Deslizar en horizontal por el centro pasa de video; por la parte de abajo, adelanta o retrocede.
  */
 @Composable
 fun VideoPage(
     m: Media, active: Boolean, controller: Player?, locked: Boolean, fill: Boolean,
-    onFill: (Boolean) -> Unit, onTap: () -> Unit
+    zoom: VideoZoom, surface: VideoSurface, subtitleScale: Float, raiseSubtitles: Boolean,
+    onTap: () -> Unit
 ) {
     val ctx = LocalContext.current
     val activity = ctx.findActivity()
+    // letra de tamaño fijo (como en los buenos reproductores), más pequeña si la ventana es chica (mini reproductor)
+    val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val subtitleSp = minOf(17f, screenHeight * 0.045f) * subtitleScale
     val audio = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVol = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
     var hud by remember { mutableStateOf<Hud?>(null) }
     var skip by remember { mutableStateOf<Pair<Int, Long>?>(null) }
     var boost by remember { mutableStateOf(false) }
+    var scrub by remember { mutableStateOf<Scrub?>(null) }
     var showThumb by remember { mutableStateOf(true) }
     var playing by remember { mutableStateOf(false) }
 
     val currentLocked by rememberUpdatedState(locked)
     val currentController by rememberUpdatedState(controller)
     val currentTap by rememberUpdatedState(onTap)
-    val currentFill by rememberUpdatedState(onFill)
+    var cues by remember { mutableStateOf<List<Cue>>(emptyList()) }
+    DisposableEffect(controller, active) {
+        val listener = object : Player.Listener {
+            override fun onCues(cueGroup: CueGroup) { cues = cueGroup.cues }
+        }
+        if (active && controller != null) {
+            controller.addListener(listener)
+            cues = controller.currentCues.cues
+        } else cues = emptyList()
+        onDispose { controller?.removeListener(listener) }
+    }
 
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
     LaunchedEffect(skip) { if (skip != null) { delay(550); skip = null } }
@@ -97,19 +154,46 @@ fun VideoPage(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        val zoomed = Modifier.graphicsLayer {
+            if (active) {
+                scaleX = zoom.scale
+                scaleY = zoom.scale
+                translationX = zoom.offset.x
+                translationY = zoom.offset.y
+            }
+        }
         if (active && controller != null) {
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(zoomed),
                 factory = { LayoutInflater.from(it).inflate(R.layout.player_texture, null) as PlayerView },
                 update = {
                     it.player = controller
                     it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                     it.keepScreenOn = playing
+                    // los subtítulos van en su propia capa: así no se agrandan con el zoom
+                    it.subtitleView?.visibility = View.GONE
+                    surface.view = it
                 },
-                onRelease = { it.player = null }
+                onRelease = { it.player = null; if (surface.view === it) surface.view = null }
             )
         }
-        if (!active || showThumb) Photo(m, Modifier.fillMaxSize(), full = true)
+        if (!active || showThumb) Photo(m, Modifier.fillMaxSize().then(zoomed), full = true)
+        if (active && cues.isNotEmpty()) AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = {
+                SubtitleView(it).apply {
+                    // un archivo de subtítulos no puede imponer letras gigantes
+                    setApplyEmbeddedFontSizes(false)
+                    setStyle(CaptionStyleCompat(android.graphics.Color.WHITE, 0, 0, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
+                }
+            },
+            update = {
+                it.setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, subtitleSp)
+                // con los controles a la vista suben para que no queden tapados
+                it.setBottomPaddingFraction(if (raiseSubtitles) 0.3f else 0.08f)
+                it.setCues(cues)
+            }
+        )
 
         // capa de gestos (encima del reproductor)
         Box(
@@ -124,23 +208,62 @@ fun VideoPage(
                         val left = down.position.x < w / 2f
                         var dx = 0f
                         var dy = 0f
-                        var zoom = 1f
+                        var pinched = false
+                        var panning = false
                         var vertical = false
                         var value = 0f
+                        // la franja de abajo mueve el tiempo del video
+                        val timeZone = down.position.y > h * 0.66f && down.position.y <= h * 0.92f
+                        var seeking = false
+                        var startAt = 0L
+                        var target = 0L
                         do {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             if (currentLocked) continue
                             if (ev.changes.size > 1) {
-                                zoom *= ev.calculateZoom()
-                                if (zoom > 1.15f) currentFill(true) else if (zoom < 0.87f) currentFill(false)
+                                pinched = true
+                                if (!zoom.frozen) {
+                                    val middle = ev.calculateCentroid(useCurrent = false)
+                                    if (middle != Offset.Unspecified) zoom.move(ev.calculateZoom(), ev.calculatePan(), middle - Offset(w / 2f, h / 2f), size.width, size.height)
+                                }
                                 ev.changes.forEach { it.consume() }
                                 continue
                             }
                             val c = ev.changes.firstOrNull() ?: break
-                            if (edge || zoom != 1f) continue
+                            // el dedo que queda tras pellizcar no hace nada más
+                            if (pinched) { c.consume(); continue }
+                            // con zoom, un dedo mueve el encuadre
+                            if (zoom.zoomed && !zoom.frozen) {
+                                val step = c.position - c.previousPosition
+                                dx += step.x
+                                dy += step.y
+                                if (!panning && kotlin.math.hypot(dx, dy) > viewConfiguration.touchSlop) panning = true
+                                if (panning) {
+                                    zoom.move(1f, step, Offset.Zero, size.width, size.height)
+                                    c.consume()
+                                }
+                                continue
+                            }
+                            if (edge) continue
                             val moveY = c.position.y - c.previousPosition.y
                             dx += c.position.x - c.previousPosition.x
                             dy += moveY
+                            val player = currentController
+                            // antes de que el paso de videos lo tome para sí
+                            if (timeZone && !vertical && !seeking && player != null && player.duration > 0 &&
+                                abs(dx) > viewConfiguration.touchSlop * 0.6f && abs(dx) > abs(dy)
+                            ) {
+                                seeking = true
+                                startAt = player.currentPosition
+                            }
+                            if (seeking && player != null) {
+                                // toda la pantalla de lado a lado equivale a 2 minutos como máximo
+                                val span = minOf(player.duration, 120_000L)
+                                target = (startAt + (dx / w * span).toLong()).coerceIn(0L, player.duration)
+                                scrub = Scrub(target, startAt, player.duration)
+                                c.consume()
+                                continue
+                            }
                             if (!vertical) {
                                 if (abs(dx) > 40f && abs(dx) > abs(dy)) break // es horizontal: cambia de archivo
                                 if (abs(dy) > 28f && abs(dy) > abs(dx) * 1.5f) {
@@ -160,6 +283,11 @@ fun VideoPage(
                                 c.consume()
                             }
                         } while (ev.changes.any { it.pressed })
+                        if (pinched) zoom.settle()
+                        if (seeking) {
+                            currentController?.seekTo(target)
+                            scrub = null
+                        }
                     }
                 }
                 .pointerInput(Unit) {
@@ -197,6 +325,19 @@ fun VideoPage(
                 Text("  ${abs(seconds)} s", color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
+        scrub?.let { t ->
+            val moved = (t.target - t.from) / 1000
+            Column(
+                Modifier.align(Alignment.Center).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(Color(0xCC000000)).padding(horizontal = 26.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(fmtDuration(t.target), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+                Text((if (moved >= 0) "+" else "−") + "${abs(moved)} s  ·  " + fmtDuration(t.duration), color = Color(0xFFCFCFD6), fontSize = 13.sp)
+                Box(Modifier.padding(top = 10.dp).width(180.dp).height(4.dp).clip(CircleShape).background(Color(0x40FFFFFF))) {
+                    Box(Modifier.fillMaxWidth((t.target.toFloat() / t.duration).coerceIn(0f, 1f)).fillMaxHeight().background(Color.White))
+                }
+            }
+        }
         if (boost) Text(
             "2x  ▶▶", color = Color.White, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 60.dp).clip(CircleShape).background(Color(0x99000000)).padding(horizontal = 18.dp, vertical = 8.dp)
@@ -216,27 +357,25 @@ fun VideoPage(
     }
 }
 
+/** Barra fina y blanca: se ve el nivel sin tapar el video. */
 @Composable
 private fun LevelBar(hud: Hud) {
     val level by animateFloatAsState(hud.level, label = "level")
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.width(44.dp).clip(CircleShape).background(Color(0x8C000000)).padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("${(hud.level * 100).roundToInt()}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Box(
-            Modifier.width(46.dp).height(190.dp).soft(CircleShape, 12.dp).clip(CircleShape).background(Color(0xB3000000)),
+            Modifier.padding(vertical = 10.dp).width(5.dp).height(150.dp).clip(CircleShape).background(Color(0x40FFFFFF)),
             contentAlignment = Alignment.BottomCenter
         ) {
-            Box(
-                Modifier.fillMaxWidth().fillMaxHeight(level.coerceIn(0f, 1f))
-                    .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.primary)))
-            )
-            Icon(
-                if (hud.brightness) Icons.Default.Brightness6 else if (hud.level <= 0f) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                if (hud.brightness) tr("Brightness", "Brillo") else tr("Volume", "Volumen"),
-                Modifier.padding(bottom = 12.dp).size(22.dp), tint = Color.White
-            )
+            Box(Modifier.fillMaxWidth().fillMaxHeight(level.coerceIn(0f, 1f)).background(Color.White))
         }
-        Text(
-            "${(hud.level * 100).roundToInt()}%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 8.dp).clip(CircleShape).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 3.dp)
+        Icon(
+            if (hud.brightness) Icons.Default.Brightness6 else if (hud.level <= 0f) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+            if (hud.brightness) tr("Brightness", "Brillo") else tr("Volume", "Volumen"),
+            Modifier.size(20.dp), tint = Color.White
         )
     }
 }
@@ -328,34 +467,9 @@ fun SeekBar(controller: Player?, state: Playback, onUse: () -> Unit) {
                 state.dragging = false
                 onUse()
             },
-            colors = SliderDefaults.colors(inactiveTrackColor = Color(0x66FFFFFF)),
+            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color(0x40FFFFFF)),
             modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
         )
         Text(fmtDuration(state.duration), color = Color.White, fontSize = 12.sp)
-    }
-}
-
-/** Bloquear, velocidad, repetir, silencio y llenar pantalla. */
-@Composable
-fun VideoTools(controller: Player?, state: Playback, fill: Boolean, onFill: () -> Unit, onLock: () -> Unit, onUse: () -> Unit) {
-    val on = MaterialTheme.colorScheme.primary
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onLock) { Icon(Icons.Default.Lock, tr("Lock screen", "Bloquear pantalla"), tint = Color.White) }
-        TextButton(onClick = {
-            val speeds = listOf(0.5f, 1f, 1.25f, 1.5f, 2f)
-            val next = speeds.firstOrNull { it > state.speed + 0.01f } ?: speeds.first()
-            controller?.setPlaybackSpeed(next); state.speed = next; onUse()
-        }) { Text(if (state.speed % 1f == 0f) "${state.speed.toInt()}x" else "${state.speed}x", color = Color.White, fontWeight = FontWeight.Bold) }
-        IconButton(onClick = {
-            controller?.let { it.repeatMode = if (state.repeat) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE }
-            state.repeat = !state.repeat; onUse()
-        }) { Icon(Icons.Default.RepeatOne, tr("Repeat", "Repetir"), tint = if (state.repeat) on else Color.White) }
-        IconButton(onClick = {
-            controller?.volume = if (state.muted) 1f else 0f
-            state.muted = !state.muted; onUse()
-        }) { Icon(if (state.muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, tr("Sound", "Sonido"), tint = if (state.muted) on else Color.White) }
-        IconButton(onClick = { onFill(); onUse() }) {
-            Icon(Icons.Default.AspectRatio, tr("Fill screen", "Llenar pantalla"), tint = if (fill) on else Color.White)
-        }
     }
 }

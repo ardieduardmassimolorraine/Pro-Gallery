@@ -1,13 +1,13 @@
-@file:OptIn(ExperimentalLayoutApi::class)
-
 package com.progallery.app
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,7 +21,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,6 +88,9 @@ private fun buildIndex(all: List<Media>, favorites: Set<String>): Index {
 fun SearchScreen(vm: GalleryVM) {
     var query by rememberSaveable { mutableStateOf("") }
     val sel = remember { Sel() }
+    /** color elegido para buscar (-1 = ninguno) */
+    var color by rememberSaveable { mutableIntStateOf(-1) }
+    val indexed = ImageIndex.done
     val all = vm.all
     val favorites = vm.favorites
     val index by produceState<Index?>(null, all, favorites) {
@@ -101,26 +108,37 @@ fun SearchScreen(vm: GalleryVM) {
             vm.sorted(data.items.filter { item -> terms.all { item.words.contains(it) } }.map { it.m })
         }
     }
-    val results = found?.second ?: emptyList()
+    val step = indexed / 25 + if (indexed >= all.size) 1 else 0
+    val byColor = remember(color, all, step) {
+        if (color < 0) emptyList() else all.mapNotNull { m ->
+            val share = ImageIndex.traits[ImageIndex.key(m)]?.colors?.getOrNull(color) ?: 0
+            if (share >= 22) m to share else null
+        }.sortedByDescending { it.second }.map { it.first }
+    }
+    val results = if (color >= 0) byColor else found?.second ?: emptyList()
 
-    BackHandler(enabled = sel.active) { sel.clear() }
+    BackHandler(enabled = sel.active || color >= 0) { if (sel.active) sel.clear() else color = -1 }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { vm.pop() }) { Icon(Icons.Default.ArrowBack, tr("Back", "Atrás")) }
+                Text(tr("Search", "Buscar"), fontSize = 30.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp)
+            }
             Row(
-                Modifier.padding(12.dp).fillMaxWidth().soft(CircleShape).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 6.dp),
+                Modifier.padding(horizontal = 14.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { vm.pop() }) { Icon(Icons.Default.ArrowBack, tr("Back", "Atrás")) }
+                Icon(Icons.Default.Search, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 // toda la barra responde al toque, no solo la línea del texto
                 BasicTextField(
-                    value = query, onValueChange = { query = it; sel.clear() }, singleLine = true,
+                    value = query, onValueChange = { query = it; color = -1; sel.clear() }, singleLine = true,
                     textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier.weight(1f),
                     decorationBox = { field ->
-                        Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.fillMaxWidth().height(54.dp).padding(start = 12.dp), contentAlignment = Alignment.CenterStart) {
                             if (query.isEmpty()) Text(tr("Name, folder, month, year…", "Nombre, carpeta, mes, año…"), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             field()
                         }
@@ -129,24 +147,82 @@ fun SearchScreen(vm: GalleryVM) {
                 if (query.isNotEmpty()) IconButton(onClick = { query = ""; sel.clear() }) { Icon(Icons.Default.Close, tr("Clear", "Borrar")) }
             }
             when {
-                query.isBlank() -> Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                color >= 0 -> {
+                    if (sel.active) SelectionHeader(sel, results)
+                    else Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(26.dp).clip(CircleShape).background(Color(SWATCHES[color].argb)))
+                        Text(
+                            "  ${SWATCHES[color].name} · ${results.size} " + tr("results", "resultados") +
+                                if (indexed < all.size) tr(" (analyzing…)", " (analizando…)") else "",
+                            Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Bold
+                        )
+                        IconButton(onClick = { color = -1 }) { Icon(Icons.Default.Close, tr("Clear color", "Quitar color")) }
+                    }
+                    MediaBrowser(vm, "color:$color", results, 0, sel, Modifier.fillMaxSize().padding(horizontal = 4.dp), bottom = if (sel.active) SELECTION_SPACE else 100.dp, headers = false)
+                }
+                query.isBlank() -> Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+                    // accesos rápidos: cada uno con una foto suya de portada
                     Label(tr("Quick", "Rápido"))
-                    Chips(
-                        listOf(tr("Photos", "Fotos"), "Videos", tr("Favorites", "Favoritos"), tr("Screenshots", "Capturas"), tr("Camera", "Cámara"), "WhatsApp")
-                    ) { query = it }
+                    val quick = remember(all, favorites, Lang.es) {
+                        fun cover(test: (Media) -> Boolean) = all.filter(test).maxByOrNull { it.date }
+                        fun inDir(m: Media, word: String) = File(m.dir).name.contains(word, true)
+                        listOf(
+                            tr("Favorites", "Favoritos") to cover { it.path in favorites },
+                            "Videos" to cover { it.isVideo },
+                            tr("Screenshots", "Capturas") to cover { inDir(it, "screenshot") || it.name.startsWith("screenshot", true) },
+                            tr("Camera", "Cámara") to cover { inDir(it, "camera") },
+                            "WhatsApp" to cover { inDir(it, "whatsapp") || it.path.contains("WhatsApp/", true) },
+                            tr("Photos", "Fotos") to cover { !it.isVideo }
+                        ).mapNotNull { (name, m) -> m?.let { name to it } }
+                    }
+                    quick.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { (name, m) -> Tile(name, m, Modifier.weight(1f).aspectRatio(1.05f)) { query = name } }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    Label(tr("By color", "Por color"))
+                    LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        itemsIndexed(SWATCHES) { i, w ->
+                            Box(
+                                Modifier.size(46.dp).clip(CircleShape).background(Color(w.argb))
+                                    .border(1.dp, Color(0x33808080), CircleShape)
+                                    .clickable { color = i }.semantics { contentDescription = "color " + w.name }
+                            )
+                        }
+                    }
+                    val months = index?.months ?: emptyList()
+                    if (months.isNotEmpty()) {
+                        Label(tr("Dates", "Fechas"))
+                        val format = SimpleDateFormat("MMMM yyyy", Lang.locale)
+                        val covers = remember(all, months) {
+                            val key = SimpleDateFormat("yyyyMM", Locale.US)
+                            val newest = HashMap<String, Media>()
+                            for (m in all) {
+                                val k = key.format(Date(m.date))
+                                val old = newest[k]
+                                if (old == null || m.date > old.date) newest[k] = m
+                            }
+                            months.map { newest[key.format(it)] }
+                        }
+                        LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            itemsIndexed(months) { i, d ->
+                                covers.getOrNull(i)?.let { m ->
+                                    val name = format.format(d).replaceFirstChar { it.uppercase() }
+                                    Tile(name, m, Modifier.size(width = 132.dp, height = 160.dp)) { query = format.format(d) }
+                                }
+                            }
+                        }
+                    }
                     Label(tr("Folders", "Carpetas"))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(vm.albums, key = { it.dir }) { a ->
-                            Column(Modifier.width(88.dp).clickable { vm.openAlbum(a.dir) }) {
-                                Photo(a.cover, Modifier.size(88.dp).clip(RoundedCornerShape(20.dp)))
+                            Column(Modifier.width(96.dp).clickable { vm.openAlbum(a.dir) }) {
+                                Photo(a.cover, Modifier.size(96.dp).clip(RoundedCornerShape(22.dp)))
                                 Text(a.name, Modifier.padding(top = 6.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
-                    Label(tr("Dates", "Fechas"))
-                    val months = index?.months ?: emptyList()
-                    val format = SimpleDateFormat("MMMM yyyy", Lang.locale)
-                    Chips(months.map { format.format(it) }) { query = it }
                     Spacer(Modifier.height(32.dp))
                 }
                 found == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
@@ -154,11 +230,11 @@ fun SearchScreen(vm: GalleryVM) {
                 else -> {
                     if (sel.active) SelectionHeader(sel, results)
                     else Label("  ${results.size} " + tr("results", "resultados"))
-                    MediaBrowser(vm, "search:${found?.first}", results, 0, sel, Modifier.fillMaxSize().padding(horizontal = 4.dp), bottom = 100.dp)
+                    MediaBrowser(vm, "search:${found?.first}", results, 0, sel, Modifier.fillMaxSize().padding(horizontal = 4.dp), bottom = if (sel.active) SELECTION_SPACE else 100.dp)
                 }
             }
         }
-        if (sel.active) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) {
+        if (sel.active) Box(Modifier.align(Alignment.BottomCenter)) {
             SelectionActions(vm, sel, results, 0)
         }
     }
@@ -166,18 +242,17 @@ fun SearchScreen(vm: GalleryVM) {
 
 @Composable
 private fun Label(t: String) {
-    Text(t, Modifier.padding(top = 14.dp, bottom = 10.dp), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    Text(t, Modifier.padding(start = 16.dp, top = 18.dp, bottom = 10.dp), fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
 }
 
 @Composable
-private fun Chips(list: List<String>, onPick: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        list.forEach { t ->
-            Text(
-                t.replaceFirstChar { it.uppercase() },
-                Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable { onPick(t) }.padding(horizontal = 16.dp, vertical = 9.dp),
-                fontSize = 13.sp
-            )
-        }
+private fun Tile(name: String, m: Media, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.clip(RoundedCornerShape(22.dp)).clickable { onClick() }) {
+        Photo(m, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xB3000000))))
+        Text(
+            name, Modifier.align(Alignment.BottomStart).padding(10.dp), color = Color.White,
+            fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
     }
 }
