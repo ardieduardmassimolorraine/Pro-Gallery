@@ -64,6 +64,7 @@ fun SettingsScreen(vm: GalleryVM) {
                 Toggle(Icons.Outlined.ViewQuilt, tr("Layout buttons in every section", "Botones de diseño en todas las secciones"), vm.hiddenBars.isEmpty()) { vm.updateAllBars(it) }
                 Toggle(Icons.Outlined.Wallpaper, tr("Big photo on top", "Foto grande arriba"), vm.hero) { vm.updateHero(it) }
                 Toggle(Icons.Outlined.Animation, tr("Animations", "Animaciones"), vm.animations) { vm.updateAnimations(it) }
+                Toggle(Icons.Outlined.ViewCarousel, tr("Thumbnails under photos", "Miniaturas debajo de las fotos"), vm.filmstrip) { vm.updateFilmstrip(it) }
                 Toggle(Icons.Outlined.Headphones, tr("Videos keep sounding with screen off", "Videos suenan con pantalla apagada"), vm.bgPlay) { vm.updateBgPlay(it) }
             }
 

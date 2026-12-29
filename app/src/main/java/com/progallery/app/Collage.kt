@@ -430,11 +430,25 @@ fun CollageScreen(vm: GalleryVM, items: List<Media>) {
         }
     }
 
-    picking?.let { slot ->
+    if (picking == -1) PhotoPicker(
+        vm, pieces.map { it.media }, COLLAGE_MAX, min = 2, action = tr("Use", "Usar"),
+        onClose = { picking = null },
+        onDone = { list ->
+            // las que ya estaban conservan su encuadre
+            val kept = pieces.toList().associateBy { it.media.path }
+            pieces.clear()
+            pieces.addAll(list.map { kept[it.path] ?: Piece(it) })
+            selected = -1
+            if (chosen > 1) chosen = 2
+            picking = null
+        }
+    )
+
+    picking?.takeIf { it >= 0 }?.let { slot ->
         val photos = remember(vm.all) { vm.all.filter { !it.isVideo }.sortedByDescending { it.date } }
         BottomSheet({ picking = null }) {
             Text(
-                if (slot < 0) tr("Tap to add", "Toca para añadir") else tr("Choose the new photo", "Elige la nueva foto"),
+                tr("Choose the new photo", "Elige la nueva foto"),
                 Modifier.padding(start = 20.dp, bottom = 10.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold
             )
             LazyVerticalGrid(
@@ -445,14 +459,64 @@ fun CollageScreen(vm: GalleryVM, items: List<Media>) {
                 gridItems(photos, key = { it.path }) { m ->
                     Photo(
                         m, Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).clickable {
-                            if (slot >= 0 && slot < pieces.size) pieces[slot] = Piece(m)
-                            else if (pieces.size < COLLAGE_MAX) {
-                                if (pieces.none { it.media.path == m.path }) pieces.add(Piece(m))
-                                if (chosen > 1) chosen = 2
-                            }
+                            if (slot < pieces.size) pieces[slot] = Piece(m)
                             picking = null
                         }
                     )
+                }
+            }
+        }
+    }
+}
+
+/** Elegir varias fotos a la vez: se marcan con un toque y salen numeradas en el orden elegido. */
+@Composable
+fun PhotoPicker(
+    vm: GalleryVM, initial: List<Media>, max: Int, min: Int, action: String,
+    onClose: () -> Unit, onDone: (List<Media>) -> Unit
+) {
+    val chosen = remember { mutableStateListOf<Media>().apply { addAll(initial.take(max)) } }
+    val photos = remember(vm.all) {
+        val first = initial.map { it.path }.toSet()
+        initial + vm.all.filter { !it.isVideo && it.path !in first }.sortedByDescending { it.date }
+    }
+    BackHandler { onClose() }
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }
+            .statusBarsPadding().navigationBarsPadding()
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) { Icon(Icons.Default.Close, tr("Close", "Cerrar")) }
+            Text(tr("Choose photos", "Elige las fotos"), Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Button(enabled = chosen.size >= min, onClick = { onDone(chosen.toList()) }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text("$action ${chosen.size}", maxLines = 1)
+            }
+        }
+        Text(
+            tr("Tap all the photos you want (from $min to $max).", "Toca todas las fotos que quieras (de $min a $max)."),
+            Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3), modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            gridItems(photos, key = { it.path }) { m ->
+                val at = chosen.indexOfFirst { it.path == m.path }
+                Box(
+                    Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).clickable {
+                        if (at >= 0) chosen.removeAt(at) else if (chosen.size < max) chosen.add(m)
+                    }
+                ) {
+                    Photo(m, Modifier.fillMaxSize())
+                    if (at >= 0) Box(Modifier.fillMaxSize().border(4.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)))
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).clip(CircleShape)
+                            .background(if (at >= 0) MaterialTheme.colorScheme.primary else Color(0x66000000))
+                            .border(2.dp, Color.White, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) { if (at >= 0) Text("${at + 1}", color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 }
             }
         }

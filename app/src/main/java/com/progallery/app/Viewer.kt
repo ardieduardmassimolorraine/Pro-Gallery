@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Slideshow
+import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -137,6 +138,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import android.os.Bundle
+import androidx.media3.common.C
+import androidx.media3.common.Tracks
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.session.SessionToken
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -266,9 +271,10 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                 saveSpot(c)
                 c.pause()
                 val subtitles = if (store == 0) withContext(Dispatchers.IO) { sidecarSubtitles(ctx, video.path) } else emptyList()
+                val audio = if (store == 0) withContext(Dispatchers.IO) { externalAudio(ctx, video.path, vm.prefs.videoAudio(video.path)) } else emptyList()
                 resetTracks(c)
                 val start = if (store == 0) vm.prefs.resumeAt(video.path) else 0L
-                c.setMediaItem(videoItem(video, subtitles), start)
+                c.setMediaItem(videoItem(video, subtitles, audio), start)
                 c.prepare()
                 c.playWhenReady = true
                 if (start > 0) resumed = fmtDuration(start)
@@ -300,13 +306,62 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
             } else {
                 val others = withContext(Dispatchers.IO) { sidecarSubtitles(ctx, video.path) }
                     .map { it.buildUpon().setSelectionFlags(0).build() }
+                val audio = withContext(Dispatchers.IO) { externalAudio(ctx, video.path, vm.prefs.videoAudio(video.path)) }
                 val at = c.currentPosition
                 resetTracks(c)
-                c.setMediaItem(videoItem(video, others + picked), at)
+                c.setMediaItem(videoItem(video, others + picked, audio), at)
                 c.prepare()
                 c.play()
             }
         }
+    }
+
+    // audio elegido a mano: la película doblada queda recordada para ese video
+    val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val c = controller
+        val video = m
+        if (uri != null && c != null && video.isVideo) scope.launch {
+            val name = withContext(Dispatchers.IO) { pickedAudioName(ctx, uri) }
+            if (name == null) {
+                Toast.makeText(ctx, tr("That is not an audio file", "Ese no es un archivo de audio"), Toast.LENGTH_LONG).show()
+            } else {
+                runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                vm.prefs.setVideoAudio(video.path, uri.toString(), name)
+                val subtitles = withContext(Dispatchers.IO) { sidecarSubtitles(ctx, video.path) }
+                val audio = withContext(Dispatchers.IO) { externalAudio(ctx, video.path, uri.toString() to name) }
+                val at = c.currentPosition
+                resetTracks(c)
+                c.setMediaItem(videoItem(video, subtitles, audio), at)
+                c.prepare()
+                c.play()
+            }
+        }
+    }
+    // en cuanto cargan las pistas, suena la elegida; si no se eligió ninguna, la original del video
+    DisposableEffect(controller) {
+        val c = controller
+        var settled = ""
+        val l = object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                val item = c?.currentMediaItem ?: return
+                val extras = item.mediaMetadata.extras ?: return
+                val names = extras.getStringArrayList("audioNames") ?: return
+                val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                if (groups.size <= names.size) return
+                val key = item.mediaId + names.joinToString() + extras.getInt("audioPick", -1)
+                if (key == settled) return
+                settled = key
+                val pick = extras.getInt("audioPick", -1)
+                // las pistas añadidas van al final, en el mismo orden
+                val group = if (pick >= 0) groups[groups.size - names.size + pick] else groups.first()
+                c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
+                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
+                    .build()
+            }
+        }
+        c?.addListener(l)
+        c?.currentTracks?.let { l.onTracksChanged(it) }
+        onDispose { c?.removeListener(l) }
     }
 
     var slideshow by remember { mutableStateOf(autoSlideshow) }
@@ -395,6 +450,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
             item(Icons.Default.AspectRatio, tr("Fill screen", "Llenar"), fill) { fill = !fill; zoom.reset() }
         } else {
             item(Icons.Default.Slideshow, tr("Slideshow", "Presentación")) { slideshow = true; photoChrome = false; videoChrome = false }
+            item(Icons.Default.ViewCarousel, tr("Thumbnails", "Miniaturas"), vm.filmstrip) { vm.updateFilmstrip(!vm.filmstrip) }
         }
         item(Icons.Default.OpenInNew, tr("Open with", "Abrir con")) { openExternal(ctx, m, Intent.ACTION_VIEW, tr("Open with", "Abrir con")) }
     }
@@ -409,7 +465,8 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         "tracks" -> controller?.let { c ->
             TracksSheet(
                 c, subtitleSize, { subtitleSize = it; vm.prefs.subtitleSize = it },
-                onLoad = { sheet = ""; pickSubtitle.launch(arrayOf("*/*")) }
+                onLoad = { sheet = ""; pickSubtitle.launch(arrayOf("*/*")) },
+                onLoadAudio = if (store == 0) ({ sheet = ""; pickAudio.launch(arrayOf("audio/*", "application/octet-stream")) }) else null
             ) { sheet = "" }
         }
     }
@@ -525,7 +582,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                         SeekBar(controller, playback) { interaction++ }
                     }
                 }
-                if (!m.isVideo && !landscape && list.size > 1) Filmstrip(list, pager.currentPage) { scope.launch { pager.scrollToPage(it) } }
+                if (vm.filmstrip && !m.isVideo && !landscape && list.size > 1) Filmstrip(list, pager.currentPage) { scope.launch { pager.scrollToPage(it) } }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     actions.forEach { ActionButton(it, Modifier.weight(1f)) }
                 }
@@ -665,10 +722,17 @@ private fun Filmstrip(list: List<Media>, current: Int, onPick: (Int) -> Unit) {
     }
 }
 
-private fun videoItem(m: Media, subtitles: List<MediaItem.SubtitleConfiguration>): MediaItem =
-    MediaItem.Builder().setMediaId(m.uri.toString()).setUri(m.uri)
+private fun videoItem(m: Media, subtitles: List<MediaItem.SubtitleConfiguration>, audio: List<ExternalAudio> = emptyList()): MediaItem {
+    val info = MediaMetadata.Builder().setTitle(m.name)
+    if (audio.isNotEmpty()) info.setExtras(Bundle().apply {
+        putStringArrayList("audio", ArrayList(audio.map { it.uri }))
+        putStringArrayList("audioNames", ArrayList(audio.map { it.name }))
+        putInt("audioPick", audio.indexOfFirst { it.picked })
+    })
+    return MediaItem.Builder().setMediaId(m.uri.toString()).setUri(m.uri)
         .setSubtitleConfigurations(subtitles)
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(m.name).build()).build()
+        .setMediaMetadata(info.build()).build()
+}
 
 @Composable
 fun ActionButton(a: Act, modifier: Modifier = Modifier) {

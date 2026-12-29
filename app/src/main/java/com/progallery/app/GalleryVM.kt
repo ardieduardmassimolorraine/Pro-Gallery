@@ -83,6 +83,7 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
     var favMode by mutableIntStateOf(prefs.favMode)
         private set
     var slideSeconds by mutableIntStateOf(prefs.slideSeconds)
+    var filmstrip by mutableStateOf(prefs.filmstrip)
         private set
     var fingerprint by mutableStateOf(prefs.fingerprint)
         private set
@@ -173,6 +174,7 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
     fun updateAlbumMode(v: Int) { albumMode = v; prefs.albumMode = v }
     fun updateFavMode(v: Int) { favMode = v; prefs.favMode = v }
     fun updateSlideSeconds(v: Int) { slideSeconds = v; prefs.slideSeconds = v }
+    fun updateFilmstrip(v: Boolean) { filmstrip = v; prefs.filmstrip = v }
     fun updateFingerprint(v: Boolean) { fingerprint = v; prefs.fingerprint = v }
 
     fun setCover(dir: String, path: String) {

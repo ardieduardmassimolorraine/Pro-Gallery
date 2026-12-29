@@ -27,7 +27,7 @@ jobs:
       - name: Usar la versión anterior publicada (comparación)
         if: matrix.apk == 'prev'
         run: |
-          curl -sfLo old.apk https://github.com/${{ github.repository }}/releases/download/build-12/ProGallery-v10.apk
+          curl -sfLo old.apk https://github.com/${{ github.repository }}/releases/download/build-13/ProGallery-v11.apk
           echo "APK=old.apk" >> "$GITHUB_ENV"
       - name: Preparar emulador
         run: |

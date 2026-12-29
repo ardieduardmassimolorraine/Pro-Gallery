@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -108,6 +109,45 @@ fun pickedSubtitle(ctx: Context, uri: Uri): MediaItem.SubtitleConfiguration? {
     } catch (e: Exception) { null }
 }
 
+// ---------------------------------------------------------------- audio aparte (películas dobladas)
+
+private val AUDIO_EXTENSIONS = setOf("m4a", "mp3", "aac", "ac3", "eac3", "ogg", "opus", "flac", "wav", "mka", "dts")
+
+class ExternalAudio(val uri: String, val name: String, val picked: Boolean)
+
+/** Los audios que acompañan al video: los que se llaman como él y el elegido a mano. */
+fun externalAudio(ctx: Context, path: String, chosen: Pair<String, String>?): List<ExternalAudio> {
+    val out = ArrayList<ExternalAudio>()
+    try {
+        val video = File(path)
+        val base = video.nameWithoutExtension
+        video.parentFile?.listFiles()?.filter { f ->
+            f.isFile && f.extension.lowercase() in AUDIO_EXTENSIONS &&
+                (f.nameWithoutExtension.equals(base, true) || f.nameWithoutExtension.startsWith("$base.", true))
+        }?.sortedBy { it.name }?.take(4)?.forEach { out.add(ExternalAudio(Uri.fromFile(it).toString(), it.name, false)) }
+    } catch (e: Exception) { }
+    if (chosen != null) {
+        // si el archivo elegido ya no está, simplemente no se ofrece
+        val there = try { ctx.contentResolver.openInputStream(Uri.parse(chosen.first))?.close(); true } catch (e: Exception) { false }
+        if (there) {
+            val same = out.indexOfFirst { it.name == chosen.second }
+            if (same >= 0) out[same] = ExternalAudio(out[same].uri, out[same].name, true)
+            else out.add(ExternalAudio(chosen.first, chosen.second, true))
+        }
+    }
+    return out
+}
+
+/** El nombre del archivo elegido, o null si no es un audio. */
+fun pickedAudioName(ctx: Context, uri: Uri): String? = try {
+    var name = uri.lastPathSegment ?: "audio"
+    ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+        if (it.moveToFirst()) name = it.getString(0) ?: name
+    }
+    val type = ctx.contentResolver.getType(uri) ?: ""
+    if (type.startsWith("audio/") || name.substringAfterLast('.', "").lowercase() in AUDIO_EXTENSIONS) name else null
+} catch (e: Exception) { null }
+
 // ---------------------------------------------------------------- pistas
 
 private fun languageName(code: String?): String? {
@@ -148,7 +188,7 @@ fun resetTracks(c: Player) {
 }
 
 @Composable
-fun TracksSheet(c: Player, size: Int, onSize: (Int) -> Unit, onLoad: () -> Unit, onDismiss: () -> Unit) {
+fun TracksSheet(c: Player, size: Int, onSize: (Int) -> Unit, onLoad: () -> Unit, onLoadAudio: (() -> Unit)? = null, onDismiss: () -> Unit) {
     var tracks by remember { mutableStateOf(c.currentTracks) }
     var params by remember { mutableStateOf(c.trackSelectionParameters) }
     DisposableEffect(c) {
@@ -208,15 +248,31 @@ fun TracksSheet(c: Player, size: Int, onSize: (Int) -> Unit, onLoad: () -> Unit,
 
             SheetTitle(tr("Audio", "Pista de audio"))
             if (audio.isEmpty()) Text(tr("This video has no sound", "Este video no tiene sonido"), Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // las pistas añadidas desde archivos van al final y llevan su nombre
+            val added = c.currentMediaItem?.mediaMetadata?.extras?.getStringArrayList("audioNames").orEmpty()
             var k = 0
-            audio.forEach { g ->
+            audio.forEachIndexed { at, g ->
+                val file = if (audio.size > added.size) added.getOrNull(at - (audio.size - added.size)) else null
                 for (i in 0 until g.length) {
                     k++
                     val f = g.getTrackFormat(i)
-                    val name = f.label ?: languageName(f.language) ?: tr("Track $k", "Pista $k")
+                    val name = file ?: f.label ?: languageName(f.language) ?: tr("Track $k", "Pista $k")
                     val supported = g.isTrackSupported(i)
                     TrackRow(name, if (supported) audioDetail(f) else audioDetail(f) + " · " + tr("this phone can't play it", "este teléfono no la reproduce"), g.isTrackSelected(i), supported) { choose(g, i) }
                 }
+            }
+            if (onLoadAudio != null) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onLoadAudio() }.padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.LibraryMusic, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(tr("Add an audio file (dubbing)…", "Añadir un audio (doblaje)…"), Modifier.padding(start = 12.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    tr("An audio file named like the video (movie.es.m4a) shows up by itself.", "Un audio con el mismo nombre que el video (pelicula.es.m4a) aparece solo."),
+                    Modifier.padding(horizontal = 12.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

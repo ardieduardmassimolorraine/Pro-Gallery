@@ -24,6 +24,8 @@ private val DATA_LABELS = mapOf(
     "B&N" to "B&W", "Plata" to "Silver",
     // marcos
     "Sin marco" to "No frame", "Desenfoque" to "Blur", "Blanco" to "White", "Negro" to "Black",
+    "Sombra" to "Shadow", "Galería" to "Gallery", "Crema" to "Cream", "Degradado" to "Gradient",
+    "Sello" to "Stamp", "Fecha" to "Date",
     "Redondeado" to "Rounded", "Línea" to "Line", "Rollo" to "Film strip", "Pantalla de cine" to "Cinema bars",
     // estilos de letra
     "Simple" to "Clean", "Fuerte" to "Strong", "Elegante" to "Elegant", "A mano" to "Script",

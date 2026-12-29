@@ -197,7 +197,8 @@ def t_secciones():
 
 def t_presentacion():
     fresh(); click("foto_", 4, True)
-    note(f"miniaturas: {texts('thumb ')}")
+    note(f"miniaturas apagadas de fabrica: {texts('thumb ')}"); shot("46p_foto_sin_miniaturas")
+    click("More", 2); click("Thumbnails", 2); note(f"miniaturas: {texts('thumb ')}")
     shot("46p_foto_con_miniaturas")
     click("thumb 3", 2); note(f"tocar miniatura 3: {texts('/3')}")
     click("thumb 1", 2); click("More", 2); click("Slideshow", 0.3); shot("47p_presentacion_inicio")
@@ -302,6 +303,20 @@ def abrir_video(nombre):
 def mostrar_controles():
     if find("Subtitles and audio") is None: tap(540, 700, 1.0)
     if find("Subtitles and audio") is None: tap(540, 700, 1.0)
+
+def t_doblaje():
+    # un audio aparte con el nombre del video (película doblada): se ofrece y suena al elegirlo
+    ruta = sh("find /sdcard/Pictures -name video_1.mp4").split()[0]
+    os.system("ffmpeg -loglevel error -y -f lavfi -i sine=frequency=600:duration=30 -c:a aac doblaje.m4a")
+    otro = ruta.replace(".mp4", ".doblaje.m4a"); adb("push", "doblaje.m4a", otro)
+    sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{otro}")
+    abrir_video("video_1"); time.sleep(2); mostrar_controles(); click("Subtitles and audio", 2); shot("79_doblaje")
+    note(f"audio aparte ofrecido: {texts('.doblaje')} opcion de anadir: {find('Add an audio file (dubbing)…') is not None}")
+    click("video_1.doblaje.m4a", 3); shot("79b_doblaje_elegido"); back(); time.sleep(3)
+    note(f"suena el doblaje: {[l for l in sh('dumpsys media_session').splitlines() if 'PlaybackState' in l][:2]}")
+    mostrar_controles(); click("Subtitles and audio", 2); shot("79c_sigue_elegido"); back()
+    note(f"errores: {sh('logcat -d -s AndroidRuntime:E ExoPlayerImplInternal:E | tail -8')}")
+    sh(f"rm {otro}")
 
 def t_pistas():
     abrir_video("video_1"); time.sleep(2); shot("75_subtitulos")
@@ -508,33 +523,67 @@ def t_seleccion():
     click("Move", 2); click("Vacaciones", 4); shot("58_movidas")
     note(f"mover desde la selección: Vacaciones {v0}->{en('Vacaciones')}, fotos {n0}->{total()}")
 
+def regla(nombre, dx):
+    """arrastra la regla de un ajuste: hacia la izquierda sube, hacia la derecha baja"""
+    p = find(nombre + "  ", prefix=True)
+    note(f"regla {nombre}: {p and texts(nombre + '  ')}")
+    if p: swipe(540, p[1] + 90, 540 + dx, p[1] + 90, 600, 2.5)
+    note(f"regla {nombre} queda: {texts(nombre + '  ')}")
+
 def t_editor():
     fresh(); n0 = total()
-    click("foto_", 4, True); click("Edit", 6); shot("60_editor")
+    click("foto_", 4, True); click("Edit", 7); shot("60_editor")
     click("Golden", 3); shot("61_filtro")
-    click("Adjust", 2); swipe(900, 1900, 300, 1900, 500, 2); shot("62_ajuste")
-    click("Auto enhance", 4); shot("62b_auto")
-    click("Crop", 2); shot("63_recorte")
-    click("Draw", 2); click("Pixelate", 1.5); swipe(350, 900, 750, 900, 700, 2); shot("64_pixelar")
-    click("Arrow", 1.5); swipe(300, 700, 700, 1000, 500, 2); shot("64b_flecha")
-    click("Text", 2); click("Add text", 2); sh("input text Hola"); time.sleep(1.5); shot("65_escribiendo")
-    click("Done", 3); shot("65b_texto")
-    swipe(540, 900, 540, 650, 600, 2); shot("65c_texto_movido")
-    pellizco(540, 650, 200, 650, giro=30); shot("65d_texto_grande_girado")
-    click("Frame", 3); shot("66_marcos"); click("White", 3); shot("66b_marco")
-    note(f"quitar todo disponible: {find('Remove all changes') is not None}")
-    click("Save", 1); shot("67_guardando"); time.sleep(12); shot("67b_guardado")
+    click("My filters", 2); click("Save this", 4); shot("61c_filtro_propio")
+    note(f"filtro propio: {texts('My filter')}"); click("Filters", 1.5)
+    click("Adjust", 2); shot("62_ajuste")
+    swipe(300, 800, 800, 800, 600, 3); shot("62a_deslizar_valor"); note(f"deslizar sobre la foto: {texts('Brightness  ')}")
+    during_swipe("62b_lista", 540, 600, 540, 1000, 5000); note(f"elegir con el dedo: {texts('  ')}")
+    regla("Highlights", 250)
+    click("Color", 2); regla("Temperature", -200); shot("62c_color")
+    swipe(950, 1560, 150, 1560, 300, 2); shot("62d_blanco"); click("Pick white", 2); shot("62e_tocar_blanco"); tap(540, 700, 3)
+    note(f"blanco tomado: {find('As shot') is not None}")
+    click("Detail", 2); click("Noise removal", 2); regla("Noise removal", -300); shot("62f_ruido")
+    click("Clarity", 2); regla("Clarity", -250); shot("62g_claridad")
+    click("Curves", 3); shot("62h_curvas"); swipe(540, 760, 540, 560, 700, 3); shot("62i_curva_movida")
+    click("Red", 1.5); click("Matte", 2); click("Reset", 2)
+    click("Mix", 2); regla("Saturation", -300); shot("62j_mezcla")
+    click("Auto enhance", 5); shot("62k_auto")
+    click("Crop", 3); shot("63_recorte"); click("Perspective", 2); regla("Vertical", -250); shot("63b_perspectiva")
+    click("Rotate", 2); regla("Straighten", -100); shot("63c_enderezar"); click("Shape", 2)
+    click("Retouch", 3); shot("64_retocar"); tap(540, 700, 3); swipe(350, 850, 700, 880, 800, 4); shot("64b_corregido")
+    note(f"correcciones hechas: {find('Undo all fixes')}")
+    pellizco(540, 750, 200, 600); shot("64c_acercado"); note(f"zoom: {texts('×')}"); click("✕", 1.5, has=True)
+    click("Adjust an area", 2); tap(540, 650, 3); shot("64d_zona"); regla("Light", -250); click("Size", 1.5); regla("Size", -150)
+    shot("64e_zona_clara"); click("Done", 1.5); click("Fade from top", 3); shot("64f_degradado"); click("Done", 1.5)
+    click("Draw", 3); shot("65_dibujo"); click("Box", 1.5); swipe(250, 500, 600, 800, 500, 2); click("Arrow", 1.5); swipe(300, 1000, 700, 750, 500, 2)
+    shot("65b_formas")
+    swipe(950, 1430, 150, 1430, 300, 2); click("Circle", 1.5); swipe(600, 450, 900, 700, 500, 2); click("Pixelate", 1.5); swipe(350, 900, 750, 900, 700, 3); shot("65c_circulo_pixelar")
+    click("Eraser", 1.5); tap(250, 650, 2.5); shot("65d_borrado")
+    click("Text", 2); click("Add text", 2); sh("input text Hola"); time.sleep(1.5); shot("65e_escribiendo")
+    click("Done", 3); shot("65f_texto")
+    swipe(540, 750, 540, 550, 600, 2); pellizco(540, 550, 200, 550, giro=30); shot("65g_texto_girado")
+    click("Frame", 4); shot("66_marcos"); click("White", 3); regla("Thickness", -200); shot("66b_marco")
+    swipe(950, 1480, 100, 1480, 200, 2); swipe(950, 1480, 100, 1480, 200, 2); shot("66c_mas_marcos"); click("Stamp", 3); shot("66d_sello")
+    swipe(950, 1480, 100, 1480, 200, 2); click("Date", 3); shot("66e_fecha")
+    click("History", 3); shot("66f_historial"); back()
+    click("Undo", 3); click("Redo", 3)
+    click("Save", 3); shot("67_guardar"); click("Save copy", 1); shot("67_guardando"); time.sleep(20); shot("67b_guardado")
     note(f"avisos al guardar: {sh('logcat -d -s ProGallery AndroidRuntime:E | tail -30')}")
-    note(f"guardar copia editada: fotos {n0}->{total()} {sh('find /sdcard/Pictures -name *_edit*').split()}")
+    nuevas = sh('find /sdcard/Pictures -name *_edit*').split()
+    note(f"guardar copia editada: fotos {n0}->{total()} {nuevas}")
+    for n in nuevas: adb("pull", n, "shots/67c_copia" + os.path.splitext(n)[1])
+    fresh(); click("foto_", 4, True); note(f"la primera es: {texts('_edit')}"); click("Edit", 7); shot("67d_reabrir")
+    click("Edited here before", 8, has=True); shot("67e_seguir_desde_original")
+    note(f"seguir editando: historial {find('History')}")
 
 def t_unir():
     fresh(); n0 = total()
-    click("foto_", 4, True); click("Edit", 6); click("Join", 3); shot("68_unir")
-    click("Add photos", 3); shot("68b_elegir"); tap(410, 1500, 2)
-    if find("Join photos") and find("Add photos"):
-        click("Add photos", 3); tap(680, 1500, 2)
-    time.sleep(2); shot("68c_tres")
+    click("foto_", 4, True); click("Edit", 6); click("Join", 4); shot("68_elegir")
+    tap(540, 500, 1); tap(900, 500, 1); shot("68b_marcadas")
+    click("Join 3", 5); time.sleep(3); shot("68c_tres")
     click("Stack", 3); shot("68d_tira"); click("Grid 1", 3); shot("68e_cuadro")
+    click("Add photos", 3); shot("68e2_cambiar"); tap(180, 860, 1.5); click("Use 4", 5)
     click("Border", 2); shot("68f_borde")
     click("Save", 10); shot("68g_guardado")
     note(f"unir: fotos {n0}->{total()} {sh('find /sdcard/Pictures -name collage_*').split()}")
@@ -651,7 +700,7 @@ def t_barra():
     note(f"la rueda responde con la barra visible: {find('Theme') is not None}")
     shot("94_ajustes_tras_deslizar")
 
-for test in [t_inicio, t_secciones, t_presentacion, t_mover, t_portada, t_foto, t_video, t_pistas, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_unir, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
+for test in [t_inicio, t_secciones, t_presentacion, t_mover, t_portada, t_foto, t_video, t_pistas, t_doblaje, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_unir, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
     # para repetir solo algunas pruebas: tools/solo.txt con sus nombres
     if os.path.exists("tools/solo.txt") and test.__name__ not in open("tools/solo.txt").read().split(): continue
     note(f"=== {test.__name__}")

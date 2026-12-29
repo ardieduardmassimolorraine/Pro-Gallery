@@ -6,6 +6,7 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -15,6 +16,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.media.ExifInterface
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -45,6 +47,52 @@ const val INK_MARKER = 1
 /** pinta con la propia foto pixelada: para tapar caras, placas o datos */
 const val INK_PIXEL = 2
 const val INK_ARROW = 3
+const val INK_LINE = 4
+const val INK_RECT = 5
+const val INK_OVAL = 6
+
+/** formas que se definen solo con el punto de inicio y el final */
+fun isShape(mode: Int) = mode == INK_ARROW || mode == INK_LINE || mode == INK_RECT || mode == INK_OVAL
+
+/** los puntos por donde pasa el dibujo (para saber si el borrador lo tocó) */
+fun outline(s: InkStroke): List<Float> {
+    if (!isShape(s.mode) || s.pts.size < 4) return s.pts
+    val x0 = s.pts[0]
+    val y0 = s.pts[1]
+    val x1 = s.pts[s.pts.size - 2]
+    val y1 = s.pts[s.pts.size - 1]
+    val out = ArrayList<Float>()
+    for (i in 0..40) {
+        val t = i / 40f
+        when (s.mode) {
+            INK_RECT -> {
+                val x = x0 + (x1 - x0) * t
+                val y = y0 + (y1 - y0) * t
+                out.addAll(listOf(x, y0, x, y1, x0, y, x1, y))
+            }
+            INK_OVAL -> {
+                val a = t * 2f * Math.PI.toFloat()
+                out.add((x0 + x1) / 2f + cos(a) * abs(x1 - x0) / 2f)
+                out.add((y0 + y1) / 2f + sin(a) * abs(y1 - y0) / 2f)
+            }
+            else -> { out.add(x0 + (x1 - x0) * t); out.add(y0 + (y1 - y0) * t) }
+        }
+    }
+    return out
+}
+
+/** Un toque del corrector: centro (0..1 de la foto original) y radio (fracción del ancho). */
+data class Spot(val x: Float, val y: Float, val r: Float)
+
+const val LOCAL_POINT = 0
+const val LOCAL_TOP = 1
+const val LOCAL_BOTTOM = 2
+
+/** Ajuste de una sola zona: un punto (con su radio) o un degradado desde arriba o abajo. */
+data class Local(
+    val id: Long, val kind: Int, val x: Float, val y: Float, val size: Float = 0.25f,
+    val brightness: Float = 0f, val contrast: Float = 0f, val saturation: Float = 0f, val warmth: Float = 0f
+)
 
 /** grosor real de cada pincel respecto al elegido */
 fun inkScale(mode: Int): Float = when (mode) { INK_MARKER -> 2.8f; INK_PIXEL -> 4f; else -> 1f }
@@ -52,7 +100,11 @@ fun inkScale(mode: Int): Float = when (mode) { INK_MARKER -> 2.8f; INK_PIXEL -> 
 /** pts = x0,y0,x1,y1,… normalizados (0..1) sobre la foto; width = fracción del ancho */
 data class InkStroke(val color: Int, val width: Float, val pts: List<Float>, val mode: Int = INK_PEN)
 
-val FRAMES = listOf("Sin marco", "Desenfoque", "Blanco", "Negro", "Polaroid", "Redondeado", "Línea", "Rollo", "Pantalla de cine")
+val FRAMES = listOf(
+    "Sin marco", "Desenfoque", "Blanco", "Negro", "Polaroid", "Redondeado", "Línea", "Rollo", "Pantalla de cine",
+    "Sombra", "Galería", "Crema", "Degradado", "Color", "Dorado", "Sello", "Fecha"
+)
+const val FRAME_DATE = 16
 
 class TextStyleDef(val name: String, val face: () -> Typeface)
 
@@ -87,8 +139,31 @@ data class EditState(
     val sharpen: Float = 0f,
     val texts: List<TextItem> = emptyList(),
     val strokes: List<InkStroke> = emptyList(),
-    val frame: Int = 0
+    val frame: Int = 0,
+    val frameSize: Float = 1f,
+    val caption: String = "",
+    val whites: Float = 0f,
+    val blacks: Float = 0f,
+    val vibrance: Float = 0f,
+    /** balance de blancos: ganancia de rojo, verde y azul; vacío = como salió */
+    val wb: List<Float> = emptyList(),
+    val clarity: Float = 0f,
+    val structure: Float = 0f,
+    val denoise: Float = 0f,
+    val persV: Float = 0f,
+    val persH: Float = 0f,
+    val curveAll: List<Float> = emptyList(),
+    val curveR: List<Float> = emptyList(),
+    val curveG: List<Float> = emptyList(),
+    val curveB: List<Float> = emptyList(),
+    /** tono, saturación y luz de cada uno de los 8 colores; vacío = sin cambios */
+    val hsl: List<Float> = emptyList(),
+    val locals: List<Local> = emptyList(),
+    val spots: List<Spot> = emptyList()
 )
+
+/** Cómo se guarda la copia. maxSide 0 = tamaño original; format 0 JPG, 1 PNG, 2 WebP. */
+data class ExportOptions(val maxSide: Int = 0, val format: Int = 0, val quality: Int = 95)
 
 /** [curves]: puntos (entrada, salida) para rojo, verde y azul; null = sin curva. */
 class FilterPreset(val name: String, val m: FloatArray, val curves: Array<IntArray>? = null)
@@ -200,17 +275,24 @@ object Pipeline {
         return Bitmap.createScaledBitmap(sq, size, size, true)
     }
 
-    /** "Auto": estira los tonos según la foto, aclara si está oscura y aviva un poco los colores. */
+    /** "Auto": mira los tonos de la foto y corrige luz, blancos, negros y la dominante de color. */
     fun auto(src: Bitmap, st: EditState): EditState {
         val small = Bitmap.createScaledBitmap(src, 96, 96, true)
         val px = IntArray(96 * 96)
         small.getPixels(px, 0, 96, 0, 0, 96, 96)
         val hist = IntArray(256)
         var sum = 0L
+        var sr = 0f
+        var sg = 0f
+        var sb = 0f
         for (p in px) {
-            val l = (((p shr 16) and 255) * 54 + ((p shr 8) and 255) * 183 + (p and 255) * 19) shr 8
+            val r = (p shr 16) and 255
+            val g = (p shr 8) and 255
+            val b = p and 255
+            val l = (r * 54 + g * 183 + b * 19) shr 8
             hist[l]++
             sum += l
+            sr += r; sg += g; sb += b
         }
         fun percentile(q: Float): Int {
             var seen = 0
@@ -221,70 +303,24 @@ object Pipeline {
         val lo = percentile(0.01f)
         val hi = percentile(0.99f)
         val mean = sum.toFloat() / px.size
-        val k = (255f / max(1, hi - lo)).coerceIn(1f, 1.3f)
-        val move = (128f - (lo + hi) / 2f).coerceIn(-30f, 30f) * 0.6f
         return st.copy(
             exposure = 0f,
-            brightness = (move / 1.5f).roundToInt().toFloat(),
-            contrast = ((k - 1f) * 100f + 4f).roundToInt().toFloat(),
-            shadows = if (mean < 95f) 28f else 8f,
-            highlights = if (mean > 170f) -18f else 0f,
-            saturation = 12f,
-            sharpen = max(st.sharpen, 18f)
+            brightness = ((118f - mean) * 0.35f).coerceIn(-18f, 30f).roundToInt().toFloat(),
+            contrast = (6f + max(0f, 200f - (hi - lo)) * 0.12f).coerceAtMost(22f).roundToInt().toFloat(),
+            whites = if (hi < 235) ((235 - hi) * 0.7f).coerceAtMost(40f).roundToInt().toFloat() else 0f,
+            blacks = if (lo > 20) -((lo - 20) * 0.8f).coerceAtMost(40f).roundToInt().toFloat() else 0f,
+            shadows = if (mean < 95f) 30f else 10f,
+            highlights = if (mean > 170f) -25f else -8f,
+            vibrance = 18f,
+            saturation = 4f,
+            clarity = 10f,
+            sharpen = max(st.sharpen, 20f),
+            // solo se corrige una parte de la dominante: un atardecer debe seguir siendo cálido
+            wb = Engine.neutralize(sr / px.size, sg / px.size, sb / px.size, 0.4f, 0.07f)
         )
     }
 
     // ---------------------------------------------------------- preparación (pesada, en segundo plano)
-
-    /** Girar, voltear, enderezar y recortar. */
-    fun geometry(src: Bitmap, rot: Int, flip: Boolean, straighten: Float, crop: CropRect): Bitmap {
-        var b = src
-        if (rot != 0 || flip) {
-            val mx = Matrix()
-            if (flip) mx.postScale(-1f, 1f, src.width / 2f, src.height / 2f)
-            if (rot != 0) mx.postRotate(rot * 90f)
-            b = Bitmap.createBitmap(src, 0, 0, src.width, src.height, mx, true)
-        }
-        // enderezar: rota y amplía lo justo para no dejar bordes vacíos
-        if (abs(straighten) > 0.05f) {
-            val w = b.width
-            val h = b.height
-            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val c = Canvas(out)
-            val rad = Math.toRadians(abs(straighten).toDouble())
-            val s = (cos(rad) + sin(rad) * max(h.toFloat() / w, w.toFloat() / h)).toFloat()
-            c.rotate(straighten, w / 2f, h / 2f)
-            c.scale(s, s, w / 2f, h / 2f)
-            c.drawBitmap(b, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
-            b = out
-        }
-        if (crop.l > 0f || crop.t > 0f || crop.r < 1f || crop.b < 1f) {
-            val x = (crop.l * b.width).toInt().coerceIn(0, b.width - 1)
-            val y = (crop.t * b.height).toInt().coerceIn(0, b.height - 1)
-            val cw = ((crop.r - crop.l) * b.width).toInt().coerceIn(1, b.width - x)
-            val ch = ((crop.b - crop.t) * b.height).toInt().coerceIn(1, b.height - y)
-            b = Bitmap.createBitmap(b, x, y, cw, ch)
-        }
-        return b
-    }
-
-    /** Luces, sombras y nitidez: cambian píxel por píxel. */
-    fun tone(base: Bitmap, highlights: Float, shadows: Float, sharp: Float): Bitmap {
-        if (highlights == 0f && shadows == 0f && sharp <= 0f) return base
-        val out = base.copy(Bitmap.Config.ARGB_8888, true)
-        if (highlights != 0f || shadows != 0f) {
-            val hi = highlights / 100f
-            val sh = shadows / 100f
-            val lut = IntArray(256) { x ->
-                val v = x / 255f
-                val o = v + sh * 0.3f * (1f - v) * (1f - v) + hi * 0.3f * v * v
-                (o.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
-            }
-            mapPixels(out, lut, lut, lut)
-        }
-        if (sharp > 0f) sharpen(out, sharp / 100f)
-        return out
-    }
 
     /** La foto pasada por las curvas del filtro (null si el filtro no tiene). */
     fun look(photo: Bitmap, filter: Int): Bitmap? {
@@ -310,36 +346,6 @@ object Pipeline {
         }
     }
 
-    private fun sharpen(b: Bitmap, amt: Float) {
-        val w = b.width
-        val h = b.height
-        if (w < 3 || h < 3) return
-        val src = IntArray(w * h)
-        b.getPixels(src, 0, w, 0, 0, w, h)
-        val out = src.copyOf()
-        val a = amt * 0.8f
-        val c0 = 1f + 4f * a
-        for (y in 1 until h - 1) {
-            var i = y * w + 1
-            for (x in 1 until w - 1) {
-                val c = src[i]
-                val u = src[i - w]
-                val d = src[i + w]
-                val l = src[i - 1]
-                val r = src[i + 1]
-                val rr = ((c shr 16) and 255) * c0 - a * (((u shr 16) and 255) + ((d shr 16) and 255) + ((l shr 16) and 255) + ((r shr 16) and 255))
-                val gg = ((c shr 8) and 255) * c0 - a * (((u shr 8) and 255) + ((d shr 8) and 255) + ((l shr 8) and 255) + ((r shr 8) and 255))
-                val bb = (c and 255) * c0 - a * ((u and 255) + (d and 255) + (l and 255) + (r and 255))
-                out[i] = (c and 0xFF000000.toInt()) or
-                    (rr.toInt().coerceIn(0, 255) shl 16) or
-                    (gg.toInt().coerceIn(0, 255) shl 8) or
-                    bb.toInt().coerceIn(0, 255)
-                i++
-            }
-        }
-        b.setPixels(out, 0, w, 0, 0, w, h)
-    }
-
     /** la foto convertida en cuadros grandes, para tapar con el pincel */
     fun mosaic(b: Bitmap): Bitmap {
         val cols = 40
@@ -359,67 +365,179 @@ object Pipeline {
     fun layers(photo: Bitmap, st: EditState): Layers = Layers(
         photo, look(photo, st.filter),
         if (st.strokes.any { it.mode == INK_PIXEL }) mosaic(photo) else null,
-        if (st.frame == 1) soft(photo) else null
+        if (needsSoft(st.frame)) soft(photo) else null
     )
+
+    /** marcos cuyo fondo sale de los colores de la propia foto */
+    fun needsSoft(frame: Int) = frame == 1 || frame == 12 || frame == 13
 
     // ---------------------------------------------------------- pintado (ligero: en vivo y al guardar)
 
+    /** El color del filtro elegido; los ajustes ya van horneados en la foto. */
     fun colorMatrix(st: EditState): ColorMatrix? {
-        val cm = ColorMatrix()
-        var changed = false
-        if (st.filter in 1 until Filters.all.size && st.filterAmt > 0f) {
-            val f = Filters.all[st.filter].m
-            val id = ColorMatrix().array
-            val a = st.filterAmt
-            cm.set(FloatArray(20) { id[it] * (1f - a) + f[it] * a })
-            changed = true
-        }
-        if (st.exposure != 0f) {
-            val s = 2f.pow(st.exposure / 50f)
-            cm.postConcat(Filters.lin(s, s, s, 0f, 0f, 0f)); changed = true
-        }
-        if (st.brightness != 0f) {
-            val o = st.brightness * 1.5f
-            cm.postConcat(Filters.lin(1f, 1f, 1f, o, o, o)); changed = true
-        }
-        if (st.contrast != 0f) {
-            cm.postConcat(Filters.contrast((1f + st.contrast / 100f).coerceAtLeast(0f))); changed = true
-        }
-        if (st.saturation != 0f) {
-            cm.postConcat(Filters.sat(1f + st.saturation / 100f)); changed = true
-        }
-        if (st.warmth != 0f) {
-            val w = st.warmth
-            cm.postConcat(Filters.lin(1f + w / 400f, 1f, 1f - w / 400f, w * 0.4f, 0f, -w * 0.4f)); changed = true
-        }
-        if (st.tint != 0f) {
-            val t = st.tint
-            cm.postConcat(Filters.lin(1f + t / 800f, 1f - t / 400f, 1f + t / 800f, t * 0.15f, -t * 0.4f, t * 0.15f)); changed = true
-        }
-        if (st.fade != 0f) {
-            val f = st.fade
-            val k = 1f - f / 400f
-            cm.postConcat(Filters.lin(k, k, k, f * 0.5f, f * 0.5f, f * 0.5f)); changed = true
-        }
-        return if (changed) cm else null
+        if (st.filter !in 1 until Filters.all.size || st.filterAmt <= 0f) return null
+        val f = Filters.all[st.filter].m
+        val id = ColorMatrix().array
+        val a = st.filterAmt
+        return ColorMatrix(FloatArray(20) { id[it] * (1f - a) + f[it] * a })
     }
 
-    fun frameBox(frame: Int, w: Int, h: Int): FrameBox {
-        val edge = (w * 0.045f).coerceAtLeast(2f)
+    fun frameBox(frame: Int, w: Int, h: Int, thick: Float = 1f): FrameBox {
+        val edge = (w * 0.045f * thick).coerceAtLeast(2f)
         fun box(l: Float, t: Float, r: Float, b: Float) = FrameBox((w + l + r).roundToInt(), (h + t + b).roundToInt(), l, t)
+        fun all(e: Float) = box(e, e, e, e)
         return when (frame) {
             1 -> {
                 // lienzo vertical 4:5 (el de las redes) con la foto completa dentro
-                val ow = max(w * 1.08f, h * 1.08f * 0.8f)
+                val grow = 1f + 0.08f * thick
+                val ow = max(w * grow, h * grow * 0.8f)
                 val oh = ow * 1.25f
                 FrameBox(ow.roundToInt(), oh.roundToInt(), (ow - w) / 2f, (oh - h) / 2f)
             }
-            2, 3, 5 -> box(edge, edge, edge, edge)
-            4 -> box(edge, edge, edge, w * 0.2f)
-            6 -> box(w * 0.07f, w * 0.07f, w * 0.07f, w * 0.07f)
+            2, 3, 5 -> all(edge)
+            4 -> box(edge, edge, edge, max(edge, w * 0.2f))
+            6 -> all(w * 0.07f * thick)
             7 -> box(0f, w * 0.11f, 0f, w * 0.11f)
-            8 -> box(0f, h * 0.11f, 0f, h * 0.11f)
+            8 -> box(0f, h * 0.11f * thick, 0f, h * 0.11f * thick)
+            9 -> all(w * 0.09f * thick)
+            10 -> all(w * 0.13f * thick)
+            11 -> all(w * 0.065f * thick)
+            12, 13 -> all(w * 0.08f * thick)
+            14 -> all(w * 0.07f * thick)
+            15 -> all(w * 0.1f * thick.coerceAtLeast(0.7f))
+            FRAME_DATE -> box(edge, edge, edge, max(edge, w * 0.13f))
             else -> FrameBox(w, h, 0f, 0f)
+        }
+    }
+
+    /** Todo lo que va detrás de la foto. */
+    private fun drawMat(c: Canvas, st: EditState, frame: Int, box: FrameBox, layers: Layers, colors: ColorMatrix?) {
+        val w = layers.photo.width.toFloat()
+        val h = layers.photo.height.toFloat()
+        val all = RectF(0f, 0f, box.width.toFloat(), box.height.toFloat())
+        val photo = RectF(box.left, box.top, box.left + w, box.top + h)
+        fun fill(color: Int) = c.drawRect(all, Paint().apply { this.color = color })
+        fun line(inset: Float, width: Float, color: Int) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = width; this.color = color }
+            c.drawRect(photo.left - inset, photo.top - inset, photo.right + inset, photo.bottom + inset, p)
+        }
+        fun sample(fx: Float, fy: Float): Int {
+            val s = layers.soft ?: return -0x888889
+            val pixel = s.getPixel((fx * (s.width - 1)).toInt(), (fy * (s.height - 1)).toInt())
+            val m = colors ?: return pixel
+            val a = m.array
+            val r = (pixel shr 16) and 255
+            val g = (pixel shr 8) and 255
+            val b = pixel and 255
+            fun row(i: Int) = (a[i] * r + a[i + 1] * g + a[i + 2] * b + a[i + 4]).roundToInt().coerceIn(0, 255)
+            return (255 shl 24) or (row(0) shl 16) or (row(5) shl 8) or row(10)
+        }
+        fun shadow(radius: Float, dy: Float, strength: Int) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = -0x1; setShadowLayer(radius, 0f, dy, strength shl 24) }
+            c.drawRect(photo, p)
+        }
+
+        when (frame) {
+            1 -> {
+                val soft = layers.soft
+                if (soft != null) {
+                    // la foto borrosa cubre todo el lienzo
+                    val s = max(box.width / soft.width.toFloat(), box.height / soft.height.toFloat())
+                    val p = Paint(Paint.FILTER_BITMAP_FLAG)
+                    colors?.let { p.colorFilter = ColorMatrixColorFilter(it) }
+                    val dx = (box.width - soft.width * s) / 2f
+                    val dy = (box.height - soft.height * s) / 2f
+                    c.save()
+                    c.clipRect(all)
+                    c.drawBitmap(soft, null, RectF(dx, dy, dx + soft.width * s, dy + soft.height * s), p)
+                    c.drawColor(0x33000000)
+                    c.restore()
+                }
+            }
+            2, 4, 5 -> fill(-0x1)
+            3, 7, 8 -> fill(-0x1000000)
+            6 -> {
+                fill(-0x1)
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w * 0.004f; color = -0xEDEDEA }
+                c.drawRect(box.left / 2f, box.top / 2f, box.width - box.left / 2f, box.height - box.top / 2f, p)
+            }
+            9 -> {
+                fill(0xFFF1F1F4.toInt())
+                shadow(box.left * 0.55f, box.left * 0.22f, 0x55)
+            }
+            10 -> {
+                fill(0xFFFCFBF8.toInt())
+                line(box.left * 0.28f, max(1f, w * 0.0035f), 0xFF2A2A2E.toInt())
+                shadow(box.left * 0.08f, box.left * 0.03f, 0x33)
+            }
+            11 -> {
+                fill(0xFFF3E9D2.toInt())
+                line(box.left * 0.22f, max(1f, w * 0.006f), 0xFF9C7B52.toInt())
+            }
+            12 -> {
+                val p = Paint(Paint.DITHER_FLAG)
+                p.shader = LinearGradient(0f, 0f, all.right, all.bottom, sample(0.15f, 0.15f), sample(0.85f, 0.85f), Shader.TileMode.CLAMP)
+                c.drawRect(all, p)
+                shadow(box.left * 0.4f, box.left * 0.15f, 0x55)
+            }
+            13 -> {
+                fill(sample(0.5f, 0.5f))
+                shadow(box.left * 0.3f, box.left * 0.1f, 0x44)
+            }
+            14 -> {
+                val p = Paint(Paint.DITHER_FLAG)
+                p.shader = LinearGradient(
+                    0f, 0f, all.right, all.bottom,
+                    intArrayOf(0xFF7A5A1E.toInt(), 0xFFF2D582.toInt(), 0xFFA87C2C.toInt(), 0xFFFBE9A6.toInt(), 0xFF6E4F17.toInt()),
+                    null, Shader.TileMode.CLAMP
+                )
+                c.drawRect(all, p)
+                line(box.left * 0.36f, box.left * 0.1f, 0xFF5B3F0F.toInt())
+                line(box.left * 0.08f, box.left * 0.16f, 0xFF201808.toInt())
+            }
+            15 -> {
+                val back = 0xFF26272D.toInt()
+                fill(back)
+                val m = box.left * 0.34f
+                val stamp = RectF(m, m, all.right - m, all.bottom - m)
+                c.drawRect(stamp, Paint().apply { color = -0x1 })
+                val hole = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = back }
+                val r = box.left * 0.13f
+                val nx = max(3, (stamp.width() / (r * 3f)).roundToInt())
+                val ny = max(3, (stamp.height() / (r * 3f)).roundToInt())
+                for (i in 0..nx) {
+                    val x = stamp.left + stamp.width() * i / nx
+                    c.drawCircle(x, stamp.top, r, hole)
+                    c.drawCircle(x, stamp.bottom, r, hole)
+                }
+                for (i in 0..ny) {
+                    val y = stamp.top + stamp.height() * i / ny
+                    c.drawCircle(stamp.left, y, r, hole)
+                    c.drawCircle(stamp.right, y, r, hole)
+                }
+            }
+            FRAME_DATE -> {
+                fill(-0x1)
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0xFF33333A.toInt()
+                    textAlign = Paint.Align.CENTER
+                    typeface = Typeface.create("serif", Typeface.ITALIC)
+                    textSize = w * 0.047f
+                }
+                val space = box.height - photo.bottom
+                c.drawText(st.caption, box.width / 2f, photo.bottom + space / 2f - (p.ascent() + p.descent()) / 2f, p)
+            }
+        }
+        if (frame == 7) {
+            val hole = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = -0x1 }
+            val size = w * 0.045f
+            var x = w * 0.03f
+            while (x + size < w) {
+                for (y in floatArrayOf(box.top * 0.28f, box.height - box.top * 0.72f)) {
+                    c.drawRoundRect(RectF(x, y, x + size, y + size * 0.95f), size * 0.25f, size * 0.25f, hole)
+                }
+                x += size * 2f
+            }
         }
     }
 
@@ -463,7 +581,18 @@ object Pipeline {
             return
         }
         p.style = Paint.Style.STROKE
-        if (s.mode == INK_ARROW) {
+        if (s.mode == INK_LINE || s.mode == INK_RECT || s.mode == INK_OVAL) {
+            val x0 = s.pts[0] * w
+            val y0 = s.pts[1] * h
+            val x1 = s.pts[s.pts.size - 2] * w
+            val y1 = s.pts[s.pts.size - 1] * h
+            val box = RectF(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+            when (s.mode) {
+                INK_LINE -> c.drawLine(x0, y0, x1, y1, p)
+                INK_RECT -> c.drawRoundRect(box, thick, thick, p)
+                else -> c.drawOval(box, p)
+            }
+        } else if (s.mode == INK_ARROW) {
             // una flecha recta desde donde se empezó hasta donde se soltó
             val x0 = s.pts[0] * w
             val y0 = s.pts[1] * h
@@ -525,45 +654,9 @@ object Pipeline {
         val w = layers.photo.width.toFloat()
         val h = layers.photo.height.toFloat()
         val frame = if (extra) st.frame else 0
-        val box = frameBox(frame, layers.photo.width, layers.photo.height)
+        val box = frameBox(frame, layers.photo.width, layers.photo.height, st.frameSize)
         val colors = colorMatrix(st)
-        val all = RectF(0f, 0f, box.width.toFloat(), box.height.toFloat())
-
-        when (frame) {
-            1 -> {
-                val soft = layers.soft
-                if (soft != null) {
-                    // la foto borrosa cubre todo el lienzo
-                    val s = max(box.width / soft.width.toFloat(), box.height / soft.height.toFloat())
-                    val p = Paint(Paint.FILTER_BITMAP_FLAG)
-                    colors?.let { p.colorFilter = ColorMatrixColorFilter(it) }
-                    val dx = (box.width - soft.width * s) / 2f
-                    val dy = (box.height - soft.height * s) / 2f
-                    c.save()
-                    c.clipRect(all)
-                    c.drawBitmap(soft, null, RectF(dx, dy, dx + soft.width * s, dy + soft.height * s), p)
-                    c.drawColor(0x33000000)
-                    c.restore()
-                }
-            }
-            2, 4, 5, 6 -> c.drawRect(all, Paint().apply { color = -0x1 })
-            3, 7, 8 -> c.drawRect(all, Paint().apply { color = -0x1000000 })
-        }
-        if (frame == 6) {
-            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w * 0.004f; color = -0xEDEDEA }
-            c.drawRect(box.left / 2f, box.top / 2f, box.width - box.left / 2f, box.height - box.top / 2f, p)
-        }
-        if (frame == 7) {
-            val hole = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = -0x1 }
-            val size = w * 0.045f
-            var x = w * 0.03f
-            while (x + size < w) {
-                for (y in floatArrayOf(box.top * 0.28f, box.height - box.top * 0.72f)) {
-                    c.drawRoundRect(RectF(x, y, x + size, y + size * 0.95f), size * 0.25f, size * 0.25f, hole)
-                }
-                x += size * 2f
-            }
-        }
+        drawMat(c, st, frame, box, layers, colors)
 
         c.save()
         c.translate(box.left, box.top)
@@ -609,33 +702,57 @@ object Pipeline {
 
     /** El resultado como imagen nueva. */
     fun render(src: Bitmap, st: EditState): Bitmap {
-        val base = geometry(src, st.rot, st.flip, st.straighten, st.crop)
-        val photo = tone(base, st.highlights, st.shadows, st.sharpen)
+        val healed = Engine.heal(src, st.spots)
+        val shaped = Engine.shape(healed, st)
+        val photo = Engine.color(Engine.detail(shaped, st), st)
         val layers = layers(photo, st)
-        val box = frameBox(st.frame, photo.width, photo.height)
+        val box = frameBox(st.frame, photo.width, photo.height, st.frameSize)
         val out = Bitmap.createBitmap(box.width, box.height, Bitmap.Config.ARGB_8888)
         draw(Canvas(out), st, layers)
         return out
     }
 
-    /** Guarda SIEMPRE una copia (_edit); el original no se toca. */
-    fun saveEdited(ctx: Context, m: Media, st: EditState): Boolean = try {
-        val src = try { Repo.loadBitmap(m.path, 4096) } catch (e: OutOfMemoryError) { Repo.loadBitmap(m.path, 2560) }
-        val out = try {
-            render(src, st)
-        } catch (e: OutOfMemoryError) {
-            render(Repo.loadBitmap(m.path, 2048), st)
+    private val EXIF_KEPT = listOf(
+        ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_EXPOSURE_TIME,
+        ExifInterface.TAG_ISO_SPEED_RATINGS, ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_FLASH,
+        ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF, ExifInterface.TAG_GPS_LONGITUDE,
+        ExifInterface.TAG_GPS_LONGITUDE_REF, ExifInterface.TAG_GPS_ALTITUDE, ExifInterface.TAG_GPS_ALTITUDE_REF
+    )
+
+    /** La copia conserva la cámara y el lugar de la original. */
+    private fun keepExif(from: String, to: File) {
+        try {
+            val a = ExifInterface(from)
+            val b = ExifInterface(to.path)
+            for (tag in EXIF_KEPT) a.getAttribute(tag)?.let { b.setAttribute(tag, it) }
+            b.saveAttributes()
+        } catch (e: Exception) { android.util.Log.w("ProGallery", "exif", e) }
+    }
+
+    /** Guarda SIEMPRE una copia (_edit); el original no se toca. Devuelve el archivo nuevo o null. */
+    fun saveEdited(ctx: Context, m: Media, st: EditState, options: ExportOptions = ExportOptions()): File? {
+        val wanted = if (options.maxSide > 0) options.maxSide else 8192
+        // si el teléfono no tiene memoria para tanto, se baja un escalón
+        for (side in listOf(wanted, 4096, 3072, 2048).filter { it <= wanted }.distinct()) {
+            try {
+                val out = render(Repo.loadBitmap(m.path, side), st)
+                val f = File(m.path)
+                val dir = f.parentFile ?: return null
+                val format = when (options.format) { 1 -> Bitmap.CompressFormat.PNG; 2 -> Bitmap.CompressFormat.WEBP; else -> Bitmap.CompressFormat.JPEG }
+                val ext = when (options.format) { 1 -> ".png"; 2 -> ".webp"; else -> ".jpg" }
+                dir.mkdirs()
+                val target = Repo.uniqueFile(dir, f.nameWithoutExtension.removeSuffix("_edit") + "_edit" + ext)
+                target.outputStream().use { out.compress(format, options.quality, it) }
+                if (options.format == 0) keepExif(m.path, target)
+                Repo.scan(ctx, target.path)
+                return target
+            } catch (e: OutOfMemoryError) {
+                android.util.Log.w("ProGallery", "not enough memory at $side", e)
+            } catch (e: Throwable) {
+                android.util.Log.e("ProGallery", "could not save the edited copy", e)
+                return null
+            }
         }
-        val f = File(m.path)
-        val dir = f.parentFile
-        if (dir == null) {
-            false
-        } else {
-            Repo.saveBitmap(ctx, out, dir, f.nameWithoutExtension + "_edit", m.mime == "image/png")
-            true
-        }
-    } catch (e: Throwable) {
-        android.util.Log.e("ProGallery", "could not save the edited copy", e)
-        false
+        return null
     }
 }

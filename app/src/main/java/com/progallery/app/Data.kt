@@ -63,6 +63,12 @@ class Prefs(ctx: Context) {
     var albumMode: Int get() = int("albumMode", 0); set(v) = put("albumMode", v)
     var favMode: Int get() = int("favMode", MODE_GRID); set(v) = put("favMode", v)
     var slideSeconds: Int get() = int("slideSeconds", 3); set(v) = put("slideSeconds", v)
+    /** la tira de miniaturas al ver una foto: apagada de fábrica */
+    var filmstrip: Boolean get() = bool("filmstrip", false); set(v) = put("filmstrip", v)
+
+    /** pista de audio elegida a mano para un video (película doblada): dirección y nombre */
+    fun videoAudio(path: String): Pair<String, String>? = sp.getString("audio:$path", null)?.split('\n', limit = 2)?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
+    fun setVideoAudio(path: String, uri: String, name: String) = sp.edit().putString("audio:$path", "$uri\n$name").apply()
     var fingerprint: Boolean get() = bool("fingerprint", false); set(v) = put("fingerprint", v)
     var albumColumns: Int get() = int("albumColumns", 2); set(v) = put("albumColumns", v)
     var viewMode: Int get() = int("viewMode", MODE_CINE); set(v) = put("viewMode", v)
