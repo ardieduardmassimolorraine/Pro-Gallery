@@ -217,10 +217,11 @@ def t_presentacion():
     back(2); note(f"atrás vuelve a álbumes: {find('album Vacaciones') is not None}")
 
 def t_mover():
-    fresh(); n0, v0 = total(), en("Vacaciones")
+    fresh(); swipe(540, 1600, 540, 900, 700, 2); n0, v0 = total(), en("Vacaciones")
     f = [p for p in fotos_en_pantalla() if 300 < p[2] < 1500]
     origen = [d for d, x, y in f if int(d.split("_")[1].split(".")[0]) % 8 in (1, 2, 3, 4)][:2]
     pts = [(x, y) for d, x, y in f if d in origen]
+    note(f"en pantalla: {[p[0] for p in f]}")
     if not pts: note("sin fotos para mover"); return
     swipe(pts[0][0], pts[0][1], pts[0][0], pts[0][1], 900)
     for p in pts[1:]: tap(*p, 1)
@@ -231,7 +232,10 @@ def t_mover():
     note(f"mover: Vacaciones {v0}->{en('Vacaciones')}, fotos {n0}->{total()}")
     click("Undo", 4); note(f"deshacer: Vacaciones {en('Vacaciones')} (antes {v0}), fotos {total()}")
     # desde el visor: panel "Guardar en" y "Mover a"
-    fresh(); click("foto_", 4, True); click("More", 2); shot("59_mas_foto")
+    fresh(); swipe(540, 1600, 540, 900, 700, 2)
+    g = [p for p in fotos_en_pantalla() if 300 < p[2] < 1500 and int(p[0].split("_")[1].split(".")[0]) % 8 in (1, 2, 3, 4)]
+    if g: tap(g[0][1], g[0][2], 4)
+    v0 = en("Vacaciones"); click("More", 2); shot("59_mas_foto")
     click("Sort into", 2); shot("59b_guardar_en"); back()
     click("More", 2); click("Move to", 2); shot("59c_mover_a")
     click("Vacaciones", 2); shot("59d_movida_visor")

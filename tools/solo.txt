@@ -1,1 +1,1 @@
-t_secciones t_presentacion t_mover t_disenos t_albumes t_seleccion t_renombrar t_vistas
+t_mover
