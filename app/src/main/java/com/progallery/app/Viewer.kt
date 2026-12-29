@@ -329,7 +329,13 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
     fun moveCurrent(dir: String) {
         val item = m
         val at = list.indexOf(item)
-        vm.move(listOf(item), dir, restore = { if (item !in list) list.add(at.coerceIn(0, list.size), item) }) { n -> if (n > 0) list.remove(item) }
+        vm.move(listOf(item), dir, restore = {
+            if (item !in list) {
+                val back = at.coerceIn(0, list.size)
+                list.add(back, item)
+                scope.launch { pager.scrollToPage(back) }
+            }
+        }) { n -> if (n > 0) list.remove(item) }
     }
 
     fun capture() {
@@ -724,9 +730,12 @@ fun QuickSortPanel(vm: GalleryVM, current: String, onPick: (String) -> Unit, onN
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onNew() }.padding(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(tr("New folder", "Nueva carpeta"), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+            // el panel siempre es oscuro: en blanco se lee con cualquier tema
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Add, null, tint = Color.Black, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(tr("New folder", "Nueva carpeta"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         LazyColumn {
             items(albums, key = { it.dir }) { a ->
