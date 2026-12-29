@@ -61,7 +61,7 @@ fun SettingsScreen(vm: GalleryVM) {
                 Label(tr("Open the app on", "Abrir la app en"))
                 Segments((0 until TAB_COUNT).map { LayoutOption(it, tabName(it), tabName(it), null) }, vm.startTab, { vm.updateStartTab(it) }, Modifier.padding(horizontal = 12.dp))
                 Spacer(Modifier.height(6.dp))
-                Toggle(Icons.Outlined.ViewQuilt, tr("Layout buttons on the home screen", "Botones de diseño en el inicio"), vm.showBar) { vm.updateShowBar(it) }
+                Toggle(Icons.Outlined.ViewQuilt, tr("Layout buttons in every section", "Botones de diseño en todas las secciones"), vm.hiddenBars.isEmpty()) { vm.updateAllBars(it) }
                 Toggle(Icons.Outlined.Wallpaper, tr("Big photo on top", "Foto grande arriba"), vm.hero) { vm.updateHero(it) }
                 Toggle(Icons.Outlined.Animation, tr("Animations", "Animaciones"), vm.animations) { vm.updateAnimations(it) }
                 Toggle(Icons.Outlined.Headphones, tr("Videos keep sounding with screen off", "Videos suenan con pantalla apagada"), vm.bgPlay) { vm.updateBgPlay(it) }

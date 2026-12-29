@@ -74,7 +74,10 @@ class Prefs(ctx: Context) {
     var animations: Boolean get() = bool("animations", true); set(v) = put("animations", v)
     var startTab: Int get() = int("startTab", 0); set(v) = put("startTab", v)
     /** selector Cine / Cuadros / Mosaico / Lista arriba de las fotos */
-    var showBar: Boolean get() = bool("showBar", true); set(v) = put("showBar", v)
+    /** secciones (número de pestaña) sin los botones de diseño arriba */
+    var hiddenBars: Set<String>
+        get() = if (sp.contains("hiddenBars")) set("hiddenBars") else if (bool("showBar", true)) emptySet() else setOf("0")
+        set(v) = put("hiddenBars", v)
     /** ya vio la guía de inicio */
     var toured: Boolean get() = bool("toured", false); set(v) = put("toured", v)
     /** videos fijados (la carpeta fijada va aparte, en [pinned]) */

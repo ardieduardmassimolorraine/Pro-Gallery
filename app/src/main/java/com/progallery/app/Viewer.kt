@@ -138,13 +138,20 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.filled.PlayArrow
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlin.math.abs
 
 @Composable
-fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int, store: Int) {
+fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int, store: Int, autoSlideshow: Boolean = false) {
     val ctx = LocalContext.current
     val activity = ctx.findActivity()
     val view = LocalView.current
@@ -302,13 +309,8 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         }
     }
 
-    var slideshow by remember { mutableStateOf(false) }
-    LaunchedEffect(slideshow, pager.currentPage) {
-        if (slideshow) {
-            kotlinx.coroutines.delay(vm.slideSeconds * 1000L)
-            if (pager.currentPage < list.size - 1) pager.animateScrollToPage(pager.currentPage + 1) else slideshow = false
-        }
-    }
+    var slideshow by remember { mutableStateOf(autoSlideshow) }
+    LaunchedEffect(Unit) { if (autoSlideshow) photoChrome = false }
 
     LaunchedEffect(chrome, m.isVideo, landscape) {
         val w = activity?.window ?: return@LaunchedEffect
@@ -378,7 +380,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
             item(Icons.Default.VolumeOff, tr("Mute", "Silenciar"), playback.muted) { controller?.let { it.volume = if (playback.muted) 1f else 0f } }
             item(Icons.Default.AspectRatio, tr("Fill screen", "Llenar"), fill) { fill = !fill; zoom.reset() }
         } else {
-            item(Icons.Default.Slideshow, tr("Slideshow", "Presentación")) { dialog = "slides" }
+            item(Icons.Default.Slideshow, tr("Slideshow", "Presentación")) { slideshow = true; photoChrome = false; videoChrome = false }
         }
         item(Icons.Default.OpenInNew, tr("Open with", "Abrir con")) { openExternal(ctx, m, Intent.ACTION_VIEW, tr("Open with", "Abrir con")) }
     }
@@ -417,10 +419,10 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                         zoom = zoom, surface = surface,
                         subtitleScale = when (subtitleSize) { 0 -> 0.75f; 2 -> 1.4f; else -> 1f },
                         raiseSubtitles = videoChrome && !locked && !vm.inPip,
-                        onTap = { if (slideshow) slideshow = false; videoChrome = !videoChrome }
+                        onTap = { videoChrome = !videoChrome }
                     )
                 } else {
-                    ZoomableImage(pm, onZoom = { if (page == pager.currentPage) zoomed = it }, onTap = { if (slideshow) slideshow = false; photoChrome = !photoChrome }, onDismiss = { vm.pop() })
+                    ZoomableImage(pm, onZoom = { if (page == pager.currentPage) zoomed = it }, onTap = { photoChrome = !photoChrome }, onDismiss = { vm.pop() })
                 }
             }
         }
@@ -509,6 +511,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                         SeekBar(controller, playback) { interaction++ }
                     }
                 }
+                if (!m.isVideo && !landscape && list.size > 1) Filmstrip(list, pager.currentPage) { scope.launch { pager.scrollToPage(it) } }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     actions.forEach { ActionButton(it, Modifier.weight(1f)) }
                 }
@@ -563,6 +566,21 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
                 onClose = { panel = false }
             )
         }
+    
+        if (slideshow) {
+            val photos = remember(list.size) { list.filter { !it.isVideo } }
+            val first = remember { photos.indexOfFirst { it.path == m.path }.coerceAtLeast(0) }
+            if (photos.isEmpty()) LaunchedEffect(Unit) { slideshow = false }
+            else Slideshow(vm, photos, first) { last ->
+                if (autoSlideshow) vm.pop()
+                else {
+                    slideshow = false
+                    photoChrome = true
+                    val i = list.indexOfFirst { it.path == last.path }
+                    if (i >= 0) scope.launch { pager.scrollToPage(i) }
+                }
+            }
+        }
     }
 
     when (dialog) {
@@ -596,24 +614,36 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
             vm.copy(listOf(m), dir)
         }
         "resize" -> ResizeDialog(m, { dialog = "" }) { w, h -> dialog = ""; vm.resize(m, w, h) }
-        "slides" -> AlertDialog(
-            onDismissRequest = { dialog = "" },
-            title = { Text(tr("Slideshow", "Presentación")) },
-            text = {
-                Column {
-                    Text(tr("Seconds per photo", "Segundos por foto"), fontSize = 13.sp)
-                    Segments(
-                        listOf(2, 3, 5, 8).map { LayoutOption(it, "$it s", "$it s", null) }, vm.slideSeconds,
-                        { vm.updateSlideSeconds(it) }, Modifier.padding(top = 10.dp)
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { dialog = ""; slideshow = true; photoChrome = false; videoChrome = false }) { Text(tr("Start", "Empezar")) }
-            },
-            dismissButton = { TextButton(onClick = { dialog = "" }) { Text(tr("Cancel", "Cancelar")) } }
-        )
         "info" -> InfoDialog(m) { dialog = "" }
+    }
+}
+
+/** Miniaturas de las fotos vecinas: un toque salta a cualquiera. */
+@Composable
+private fun Filmstrip(list: List<Media>, current: Int, onPick: (Int) -> Unit) {
+    val state = rememberLazyListState(current)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        val side = (maxWidth - 46.dp) / 2
+        LaunchedEffect(current) {
+            if (abs(state.firstVisibleItemIndex - current) > 12) state.scrollToItem(current) else state.animateScrollToItem(current)
+        }
+        LazyRow(state = state, contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            items(list.size, key = { i -> list.getOrNull(i)?.path ?: i.toString() }) { i ->
+                val item = list.getOrNull(i) ?: return@items
+                val on = i == current
+                Box(
+                    Modifier.size(width = if (on) 46.dp else 32.dp, height = 50.dp).clip(RoundedCornerShape(9.dp))
+                        .background(Color(0x33FFFFFF))
+                        .then(if (on) Modifier.border(2.dp, Color.White, RoundedCornerShape(9.dp)) else Modifier)
+                        .clickable { onPick(i) }
+                        .semantics { contentDescription = "thumb ${i + 1}" }
+                ) {
+                    Photo(item, Modifier.fillMaxSize())
+                    // en los videos se distingue con un triángulo
+                    if (item.isVideo) Icon(Icons.Default.PlayArrow, null, Modifier.align(Alignment.Center).size(18.dp), tint = Color.White)
+                }
+            }
+        }
     }
 }
 

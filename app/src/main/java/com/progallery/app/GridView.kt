@@ -16,7 +16,8 @@ fun MediaBrowser(
     modifier: Modifier = Modifier, bottom: Dp = 16.dp,
     mode: Int = vm.viewMode, headers: Boolean = vm.sortBy == 0, picking: Boolean = false,
     onSwipe: ((Int) -> Unit)? = null, hero: Boolean = false,
-    columnsOverride: Int = 0, topBar: (@Composable () -> Unit)? = null
+    columnsOverride: Int = 0, topBar: (@Composable () -> Unit)? = null,
+    visible: Boolean = true
 ) {
     val pad = with(LocalDensity.current) { bottom.roundToPx() }
     val selected = sel.paths
@@ -31,6 +32,8 @@ fun MediaBrowser(
             modifier = modifier,
             factory = { GalleryGrid(it).apply { palette = paletteOf(theme) } },
             update = { g ->
+                // las secciones preparadas fuera de la vista no cuentan como visibles
+                g.visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
                 g.picking = picking
                 if (g.list.paddingBottom != pad) g.list.setPadding(0, 0, 0, pad)
                 g.onOpen = { i -> vm.push(Screen.Viewer(media.toMutableStateList(), i, store)) }

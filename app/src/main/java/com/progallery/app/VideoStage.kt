@@ -67,7 +67,7 @@ private class Trailer {
  * y debajo van estantes de pósters: los fijados, los recientes y cada carpeta.
  */
 @Composable
-fun VideoStage(vm: GalleryVM, videos: List<Media>, sel: Sel, top: @Composable () -> Unit, bottom: androidx.compose.ui.unit.Dp) {
+fun VideoStage(vm: GalleryVM, videos: List<Media>, sel: Sel, top: (@Composable () -> Unit)?, bottom: androidx.compose.ui.unit.Dp, active: Boolean = true) {
     if (videos.isEmpty()) return
     val newest = remember(videos) { videos.maxByOrNull { it.date }!! }
     val pinnedVideos = vm.pinnedVideos
@@ -85,11 +85,14 @@ fun VideoStage(vm: GalleryVM, videos: List<Media>, sel: Sel, top: @Composable ()
     }
     val state = rememberLazyListState()
     val heroVisible by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.let { v -> v.isEmpty() || v.any { it.key == "hero" } } } }
-    val trailer = rememberTrailer(newest, heroVisible && !sel.active)
+    val trailer = rememberTrailer(newest, active && heroVisible && !sel.active, active)
+    // al activar o quitar los botones de arriba, la pantalla vuelve al inicio para que se note
+    var hadTop by remember { mutableStateOf(top != null) }
+    LaunchedEffect(top != null) { if (hadTop != (top != null)) { hadTop = top != null; state.scrollToItem(0) } }
     val latest = remember(videos) { videos.sortedByDescending { it.date }.take(20) }
 
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = bottom)) {
-        item(key = "top", contentType = "top") { top() }
+        if (top != null) item(key = "top", contentType = "top") { top() }
         item(key = "hero", contentType = "hero") { Premiere(vm, newest, latest, sel, trailer) }
         items(shelves, key = { it.id }, contentType = { "shelf" }) { shelf ->
             Column(Modifier.padding(top = 18.dp)) {
@@ -109,7 +112,7 @@ fun VideoStage(vm: GalleryVM, videos: List<Media>, sel: Sel, top: @Composable ()
 }
 
 @Composable
-private fun rememberTrailer(m: Media, playing: Boolean): Trailer {
+private fun rememberTrailer(m: Media, playing: Boolean, shown: Boolean): Trailer {
     val ctx = LocalContext.current
     val trailer = remember(m.path) { Trailer() }
     var resumed by remember { mutableStateOf(true) }
@@ -121,8 +124,15 @@ private fun rememberTrailer(m: Media, playing: Boolean): Trailer {
         owner.lifecycle.addObserver(watch)
         onDispose { owner.lifecycle.removeObserver(watch) }
     }
-    // primero se pinta la pantalla y recién después se enciende el reproductor
-    LaunchedEffect(trailer) {
+    // primero se pinta la pantalla y recién después se enciende el reproductor;
+    // si la sección queda fuera de la vista, se apaga para no ocupar la memoria
+    LaunchedEffect(trailer, shown) {
+        if (!shown) {
+            delay(1500)
+            trailer.player?.release(); trailer.player = null; trailer.ready = false
+            return@LaunchedEffect
+        }
+        if (trailer.player != null) return@LaunchedEffect
         delay(350)
         trailer.player = ExoPlayer.Builder(ctx.applicationContext).build().apply {
             volume = 0f

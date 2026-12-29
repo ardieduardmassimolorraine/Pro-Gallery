@@ -100,6 +100,18 @@ p = button("Álbumes", "Albums"); measure("ir a álbumes", tap(p, "álbumes"))
 measure("deslizar álbumes", lambda: swipes(4), 4)
 p = button("Galería", "Gallery"); measure("volver a galería", tap(p, "galería"))
 measure("deslizar galería", lambda: swipes(8, ms=150), 4)
+# saltar entre secciones una y otra vez, como al usarla de verdad
+puntos = [button("Videos"), button("Álbumes", "Albums"), button("Favoritos", "Favorites"), button("Galería", "Gallery")]
+def ronda():
+    for _ in range(3):
+        for p in puntos:
+            if p: sh(f"input tap {p[0]} {p[1]}"); time.sleep(0.7)
+measure("12 cambios de sección seguidos", ronda, 3)
+log.append("memoria: " + " ".join(re.findall(r"TOTAL(?: PSS)?:?\s+(\d+)", sh(f"dumpsys meminfo {PKG}"))[:1]) + " KB")
+# recién abierta: la primera entrada a cada sección
+sh(f"am force-stop {PKG}"); time.sleep(3); open_app(); time.sleep(12)
+for nombre, p in zip(("videos", "álbumes", "favoritos"), puntos):
+    measure(f"primera entrada a {nombre}", tap(p, nombre), 5)
 p = button("Ajustes", "Settings"); measure("abrir ajustes", tap(p, "ajustes"))
 save()
 open("shots/crash.txt", "wb").write(adb("logcat", "-d", "-b", "crash"))

@@ -222,15 +222,24 @@ class AlbumGrid(ctx: Context) : FrameLayout(ctx) {
     private var banners = 0
     private val topContent = mutableStateOf<(@Composable () -> Unit)?>(null)
     fun setTop(content: @Composable () -> Unit) { topContent.value = content }
+    /** 1 si arriba van los botones de diseño */
+    private var bar = 1
+    fun showTop(on: Boolean) {
+        val next = if (on) 1 else 0
+        if (next == bar) return
+        bar = next
+        adapter.notifyDataSetChanged()
+        list.scrollToPosition(0)
+    }
 
     private class Holder(v: View) : RecyclerView.ViewHolder(v)
 
     private val adapter = object : RecyclerView.Adapter<Holder>() {
-        // el primero es el selector de diseño
-        override fun getItemCount() = albums.size + 1
+        // el primero es el selector de diseño (si está activado)
+        override fun getItemCount() = albums.size + bar
         override fun getItemViewType(position: Int) = when {
-            position == 0 -> -1
-            position <= banners -> BANNER
+            position < bar -> -1
+            position - bar < banners -> BANNER
             else -> style
         }
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
@@ -245,9 +254,9 @@ class AlbumGrid(ctx: Context) : FrameLayout(ctx) {
             v.layoutParams = RecyclerView.LayoutParams(-1, -2)
             v.isClickable = true
             val h = Holder(v)
-            v.setOnClickListener { albums.getOrNull(h.bindingAdapterPosition - 1)?.let(onOpen) }
+            v.setOnClickListener { albums.getOrNull(h.bindingAdapterPosition - bar)?.let(onOpen) }
             v.setOnLongClickListener {
-                val a = albums.getOrNull(h.bindingAdapterPosition - 1) ?: return@setOnLongClickListener false
+                val a = albums.getOrNull(h.bindingAdapterPosition - bar) ?: return@setOnLongClickListener false
                 v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 onLong(a)
                 true
@@ -255,8 +264,8 @@ class AlbumGrid(ctx: Context) : FrameLayout(ctx) {
             return h
         }
         override fun onBindViewHolder(h: Holder, position: Int) {
-            if (position == 0) return
-            val a = albums[position - 1]
+            if (position < bar) return
+            val a = albums[position - bar]
             val v = h.itemView
             if (v is Banner) v.bind(a, a.dir in pinned) else (v as AlbumCell).bind(a, a.dir in pinned, columns)
         }
@@ -330,7 +339,7 @@ class AlbumGrid(ctx: Context) : FrameLayout(ctx) {
             columns = newColumns
             list.layoutManager = GridLayoutManager(context, newColumns).apply {
                 spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                    override fun getSpanSize(position: Int) = if (position <= banners) newColumns else 1
+                    override fun getSpanSize(position: Int) = if (position < bar + banners) newColumns else 1
                 }
             }
             if (first > 0) list.scrollToPosition(first)

@@ -288,7 +288,7 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                 if (saving) Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
 
-            Box(Modifier.fillMaxWidth().height(172.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(192.dp), contentAlignment = Alignment.Center) {
                 when (tool) {
                     TOOL_FILTERS -> FilterPanel(st, thumbs, onApply = { apply(it) }, onLive = { st = it }, onCommit = { commit() })
                     TOOL_ADJUST -> AdjustPanel(st, adjIdx, { adjIdx = it }, onLive = { st = it }, onCommit = { commit() })
@@ -329,8 +329,8 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                         Box(
                             Modifier.clip(CircleShape).background(if (on) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
                                 .padding(horizontal = 10.dp, vertical = 3.dp)
-                        ) { Icon(icon, null, Modifier.size(22.dp), tint = color) }
-                        Text(name, fontSize = 10.sp, color = color, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                        ) { Icon(icon, null, Modifier.size(26.dp), tint = color) }
+                        Text(name, fontSize = 11.sp, color = color, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
                     }
                 }
             }
@@ -744,10 +744,25 @@ fun Dial(
 @Composable
 private fun Chip(text: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-            .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 8.dp)
+        Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+            .clickable { onClick() }.padding(horizontal = 18.dp, vertical = 12.dp)
     ) {
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/** Botón cuadrado: dibujo arriba y nombre abajo. */
+@Composable
+private fun Square(name: String, on: Boolean, modifier: Modifier, onClick: () -> Unit, picture: @Composable (Color) -> Unit) {
+    val ink = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier.height(66.dp).clip(RoundedCornerShape(16.dp))
+            .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+            .clickable { onClick() },
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { picture(ink) }
+        Text(name, fontSize = 11.sp, color = ink, maxLines = 1, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
@@ -793,11 +808,11 @@ private fun AdjustPanel(st: EditState, idx: Int, onIdx: (Int) -> Unit, onLive: (
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
-                        Modifier.size(46.dp).clip(CircleShape)
+                        Modifier.size(54.dp).clip(RoundedCornerShape(16.dp))
                             .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                            .border(if (used && !on) 2.dp else 0.dp, if (used && !on) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
+                            .border(if (used && !on) 2.dp else 0.dp, if (used && !on) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center
-                    ) { Icon(ad.icon, null, Modifier.size(22.dp), tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) }
+                    ) { Icon(ad.icon, null, Modifier.size(26.dp), tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) }
                     Text(label(ad.label), fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -813,9 +828,17 @@ private fun CropPanel(st: EditState, photo: Bitmap?, onApply: (EditState) -> Uni
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(ASPECTS.size) { i ->
-                Chip(label(ASPECTS[i].first), st.cropRatio == i) {
+                Square(label(ASPECTS[i].first), st.cropRatio == i, Modifier.width(66.dp), {
                     val r = ratioFor(i, iw / ih)
                     onApply(st.copy(cropRatio = i, crop = if (r > 0f) fitCrop(r, iw, ih) else st.crop))
+                }) { ink ->
+                    val shape = ASPECTS[i].second
+                    val r = if (shape > 0f) shape else iw / ih
+                    if (shape == 0f) Icon(Icons.Default.CropFree, null, Modifier.size(28.dp), tint = ink)
+                    else Box(
+                        Modifier.size(width = if (r >= 1f) 28.dp else (28f * r).dp, height = if (r >= 1f) (28f / r).dp else 28.dp)
+                            .border(2.dp, ink, RoundedCornerShape(4.dp))
+                    )
                 }
             }
         }
@@ -849,12 +872,16 @@ private fun TextPanel(st: EditState, selId: Long?, onAdd: () -> Unit, onEdit: (T
 @Composable
 private fun DrawPanel(mode: Int, onMode: (Int) -> Unit, color: Int, onColor: (Int) -> Unit, size: Float, onSize: (Float) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val tools = listOf(
-                INK_PEN to tr("Pen", "Lápiz"), INK_MARKER to tr("Marker", "Resaltador"), INK_ARROW to tr("Arrow", "Flecha"),
-                INK_PIXEL to tr("Pixelate", "Pixelar"), -1 to tr("Eraser", "Borrador")
-            )
-            items(tools) { (id, name) -> Chip(name, mode == id) { onMode(id) } }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                Triple(INK_PEN, tr("Pen", "Lápiz"), Icons.Default.Edit),
+                Triple(INK_MARKER, tr("Marker", "Resaltador"), Icons.Default.BorderColor),
+                Triple(INK_ARROW, tr("Arrow", "Flecha"), Icons.Default.NorthEast),
+                Triple(INK_PIXEL, tr("Pixelate", "Pixelar"), Icons.Default.BlurOn),
+                Triple(-1, tr("Eraser", "Borrador"), Icons.Default.AutoFixNormal)
+            ).forEach { (id, name, icon) ->
+                Square(name, mode == id, Modifier.weight(1f), { onMode(id) }) { Icon(icon, null, Modifier.size(28.dp), tint = it) }
+            }
         }
         when (mode) {
             INK_PIXEL -> Text(tr("Swipe over faces or data to hide them.", "Pasa el dedo sobre caras o datos para taparlos."), Modifier.height(36.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

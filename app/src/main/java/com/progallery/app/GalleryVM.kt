@@ -22,7 +22,7 @@ sealed interface Screen {
     data class AlbumView(val dir: String) : Screen { override val key: String get() = "album:$dir" }
 
     /** store: 0 = galería normal, 1 = bóveda, 2 = papelera */
-    data class Viewer(val items: SnapshotStateList<Media>, val index: Int, val store: Int, val uid: Long = System.nanoTime()) : Screen {
+    data class Viewer(val items: SnapshotStateList<Media>, val index: Int, val store: Int, val uid: Long = System.nanoTime(), val slideshow: Boolean = false) : Screen {
         override val key: String get() = "viewer:$uid"
     }
 
@@ -108,7 +108,7 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
         private set
     var startTab by mutableIntStateOf(prefs.startTab)
         private set
-    var showBar by mutableStateOf(prefs.showBar)
+    var hiddenBars by mutableStateOf(prefs.hiddenBars)
         private set
     var toured by mutableStateOf(prefs.toured)
         private set
@@ -205,7 +205,9 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
     fun updateGap(v: Int) { gap = v; prefs.gap = v }
     fun updateAnimations(v: Boolean) { animations = v; prefs.animations = v }
     fun updateStartTab(v: Int) { startTab = v; prefs.startTab = v }
-    fun updateShowBar(v: Boolean) { showBar = v; prefs.showBar = v }
+    fun barOn(tab: Int): Boolean = "$tab" !in hiddenBars
+    fun updateBar(tab: Int, on: Boolean) { hiddenBars = if (on) hiddenBars - "$tab" else hiddenBars + "$tab"; prefs.hiddenBars = hiddenBars }
+    fun updateAllBars(on: Boolean) { hiddenBars = if (on) emptySet() else (0 until TAB_COUNT).map { "$it" }.toSet(); prefs.hiddenBars = hiddenBars }
     fun finishTour() { toured = true; prefs.toured = true }
     fun showTour() { toured = false }
     fun updateHero(v: Boolean) { hero = v; prefs.hero = v }

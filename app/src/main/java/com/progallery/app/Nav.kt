@@ -71,7 +71,7 @@ fun AppRoot(vm: GalleryVM, onRequestAccess: () -> Unit) {
             when (s) {
                 is Screen.Home -> HomeScreen(vm)
                 is Screen.AlbumView -> AlbumScreen(vm, s.dir)
-                is Screen.Viewer -> ViewerScreen(vm, s.items, s.index, s.store)
+                is Screen.Viewer -> ViewerScreen(vm, s.items, s.index, s.store, s.slideshow)
                 is Screen.Organize -> OrganizeScreen(vm, s.items)
                 is Screen.Search -> SearchScreen(vm)
                 is Screen.Editor -> EditorScreen(vm, s.media)

@@ -35,6 +35,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.view.View
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import kotlinx.coroutines.delay
+import androidx.compose.material.icons.filled.Slideshow
+import androidx.compose.runtime.toMutableStateList
 import java.io.File
 import kotlin.math.abs
 
@@ -85,24 +93,23 @@ fun HomeScreen(vm: GalleryVM) {
     val shown = vm.tabItems(tab)
     // la bóveda siempre pide PIN (o crearlo): sin PIN no sería privada
     val locked = tab == VAULT_TAB && !vm.vaultUnlocked
-    // portada: lo más reciente a lo grande (solo en Galería, ordenada por fecha)
-    val hero = tab == 0 && vm.hero && vm.sortBy == 0 && vm.viewMode != MODE_LIST && shown.isNotEmpty()
 
     BackHandler(enabled = tab != 0 && !sel.active) { vm.tab = 0 }
     BackHandler(enabled = sel.active) { sel.clear() }
 
-    val mode = when (tab) {
-        1 -> videoGridMode(vm.videoMode)
-        3 -> vm.favMode
-        else -> vm.viewMode
+    // Las secciones ya abiertas quedan armadas (fuera de la vista): cambiar entre ellas es al instante.
+    val alive = remember { mutableStateListOf<Int>() }
+    val pages = if (tab == VAULT_TAB || tab in alive) alive.toList() else alive + tab
+    LaunchedEffect(tab) { if (tab != VAULT_TAB && tab !in alive) alive.add(tab) }
+    // las demás se preparan solas, de a una, cuando la pantalla ya está quieta
+    LaunchedEffect(vm.loading) {
+        if (vm.loading) return@LaunchedEffect
+        for (i in 0 until TAB_COUNT) {
+            delay(600)
+            if (i !in alive) alive.add(i)
+        }
     }
-    val columns = if (tab == 1 && mode == MODE_BIG) vm.videoColumns.coerceIn(2, 3) else 0
-    val topBar: (@Composable () -> Unit)? = when (tab) {
-        0 -> if (vm.showBar) ({ LayoutBar(vm, PHOTO_LAYOUTS, vm.viewMode) { vm.updateViewMode(it) } }) else null
-        1 -> ({ LayoutBar(vm, VIDEO_LAYOUTS, vm.videoMode) { vm.updateVideoMode(it) } })
-        3 -> ({ LayoutBar(vm, PHOTO_LAYOUTS, vm.favMode) { vm.updateFavMode(it) } })
-        else -> null
-    }
+    val idle = remember { Sel() }
     if (tab == VAULT_TAB) SecureWindow()
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -130,33 +137,21 @@ fun HomeScreen(vm: GalleryVM) {
                     }
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when {
-                    tab == 2 -> AlbumsTab(vm)
-                    locked -> PinGate(vm)
-                    shown.isEmpty() && !vm.loading -> Box(Modifier.fillMaxSize().swipeTabs(vm)) {
-                        when (tab) {
-                            3 -> EmptyState(tr("No favorites yet.\nTap the heart on a photo or video.", "Aún no tienes favoritos.\nToca el corazón en una foto o video."), TABS[tab].icon)
-                            VAULT_TAB -> EmptyState(
-                                tr("Your vault is empty.\nHidden photos and videos disappear from the gallery and live here.", "Tu bóveda está vacía.\nLo que ocultes sale de la galería y se guarda aquí."),
-                                TABS[tab].icon, tr("Add photos and videos", "Agregar fotos y videos")
-                            ) { vm.push(Screen.VaultPick()) }
-                            else -> EmptyState(tr("Nothing to show yet", "No hay archivos para mostrar"), TABS[tab].icon)
-                        }
-                    }
-                    tab == 1 && vm.videoMode == VIDEO_STAGE -> Box(Modifier.fillMaxSize().swipeTabs(vm)) {
-                        VideoStage(vm, shown, sel, topBar!!, bottom = if (sel.active) SELECTION_SPACE else 110.dp)
-                    }
-                    else -> key(tab) {
-                        MediaBrowser(
-                            vm, "home$tab", shown, if (tab == VAULT_TAB) 1 else 0, sel,
-                            Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                            bottom = if (sel.active) SELECTION_SPACE else 110.dp,
-                            mode = mode, columnsOverride = columns, topBar = topBar,
-                            onSwipe = { vm.swipeTab(it) }, hero = hero
-                        )
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                pages.forEach { page ->
+                    key(page) {
+                        val active = page == tab
+                        Box(
+                            Modifier.fillMaxSize()
+                                .layout { measurable, constraints ->
+                                    val p = measurable.measure(constraints)
+                                    layout(p.width, p.height) { p.place(if (active) 0 else p.width * 2, 0) }
+                                }
+                                .then(if (active) Modifier else Modifier.clearAndSetSemantics {})
+                        ) { Section(vm, page, active, if (active) sel else idle) }
                     }
                 }
+                if (tab == VAULT_TAB) { if (locked) PinGate(vm) else Section(vm, VAULT_TAB, true, sel) }
                 if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
             }
         }
@@ -170,6 +165,49 @@ fun HomeScreen(vm: GalleryVM) {
         }
     }
     if (options) ViewSheet(vm, tab) { options = false }
+}
+
+/** El contenido de una sección; [active] es la que se está viendo. */
+@Composable
+private fun Section(vm: GalleryVM, tab: Int, active: Boolean, sel: Sel) {
+    if (tab == 2) { AlbumsTab(vm, active); return }
+    val shown = vm.tabItems(tab)
+    val mode = when (tab) {
+        1 -> videoGridMode(vm.videoMode)
+        3 -> vm.favMode
+        else -> vm.viewMode
+    }
+    val columns = if (tab == 1 && mode == MODE_BIG) vm.videoColumns.coerceIn(2, 3) else 0
+    // portada: lo más reciente a lo grande (solo en Galería, ordenada por fecha)
+    val hero = tab == 0 && vm.hero && vm.sortBy == 0 && vm.viewMode != MODE_LIST && shown.isNotEmpty()
+    val topBar: (@Composable () -> Unit)? = if (!vm.barOn(tab)) null else when (tab) {
+        0 -> ({ LayoutBar(vm, PHOTO_LAYOUTS, vm.viewMode) { vm.updateViewMode(it) } })
+        1 -> ({ LayoutBar(vm, VIDEO_LAYOUTS, vm.videoMode) { vm.updateVideoMode(it) } })
+        3 -> ({ LayoutBar(vm, PHOTO_LAYOUTS, vm.favMode) { vm.updateFavMode(it) } })
+        else -> null
+    }
+    when {
+        shown.isEmpty() && !vm.loading -> Box(Modifier.fillMaxSize().swipeTabs(vm)) {
+            when (tab) {
+                3 -> EmptyState(tr("No favorites yet.\nTap the heart on a photo or video.", "Aún no tienes favoritos.\nToca el corazón en una foto o video."), TABS[tab].icon)
+                VAULT_TAB -> EmptyState(
+                    tr("Your vault is empty.\nHidden photos and videos disappear from the gallery and live here.", "Tu bóveda está vacía.\nLo que ocultes sale de la galería y se guarda aquí."),
+                    TABS[tab].icon, tr("Add photos and videos", "Agregar fotos y videos")
+                ) { vm.push(Screen.VaultPick()) }
+                else -> EmptyState(tr("Nothing to show yet", "No hay archivos para mostrar"), TABS[tab].icon)
+            }
+        }
+        tab == 1 && vm.videoMode == VIDEO_STAGE -> Box(Modifier.fillMaxSize().swipeTabs(vm)) {
+            VideoStage(vm, shown, sel, topBar, bottom = if (sel.active) SELECTION_SPACE else 110.dp, active = active)
+        }
+        else -> MediaBrowser(
+            vm, "home$tab", shown, if (tab == VAULT_TAB) 1 else 0, sel,
+            Modifier.fillMaxSize().padding(horizontal = 4.dp),
+            bottom = if (sel.active) SELECTION_SPACE else 110.dp,
+            mode = mode, columnsOverride = columns, topBar = topBar,
+            onSwipe = { vm.swipeTab(it) }, hero = hero, visible = active
+        )
+    }
 }
 
 /** cómo se ve la cuadrícula de videos (Estreno tiene su propia pantalla) */
@@ -259,6 +297,18 @@ fun ViewSheet(vm: GalleryVM, tab: Int, onDismiss: () -> Unit) {
                             Switch(vm.hero, { vm.updateHero(it) })
                         }
                     }
+                }
+            }
+            if (tab in 0 until TAB_COUNT) {
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Layout buttons", "Botones de diseño"), fontWeight = FontWeight.Bold)
+                        Text(
+                            tr("The row at the top of ${tabName(tab)}", "La fila de arriba en ${tabName(tab)}"),
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(vm.barOn(tab), { vm.updateBar(tab, it) })
                 }
             }
             if (tab != 2) {
@@ -412,7 +462,7 @@ private fun RowScope.Action(icon: ImageVector, label: String, onClick: () -> Uni
 // ---------------------------------------------------------------- Álbumes
 
 @Composable
-fun AlbumsTab(vm: GalleryVM) {
+fun AlbumsTab(vm: GalleryVM, active: Boolean = true) {
     var menu by remember { mutableStateOf<Album?>(null) }
     if (vm.albums.isEmpty()) {
         Box(Modifier.fillMaxSize().swipeTabs(vm)) { EmptyState(tr("No albums yet", "No hay álbumes"), Icons.Default.Folder) }
@@ -423,6 +473,7 @@ fun AlbumsTab(vm: GalleryVM) {
     val style = vm.albumMode
     val columns = when (style) { ALBUM_CINE -> 2; ALBUM_LIST -> 1; else -> vm.albumColumns }
     val theme = vm.themeIndex
+    val bar = vm.barOn(2)
     key(theme) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -433,6 +484,8 @@ fun AlbumsTab(vm: GalleryVM) {
                 }
             },
             update = { g ->
+                g.visibility = if (active) View.VISIBLE else View.INVISIBLE
+                g.showTop(bar)
                 g.onOpen = { vm.openAlbum(it.dir) }
                 g.onLong = { menu = it }
                 g.onColumns = { if (style == ALBUM_COVERS) vm.updateAlbumColumns(it) }
@@ -465,6 +518,10 @@ fun AlbumMenu(vm: GalleryVM, album: Album, open: Boolean, onDismiss: () -> Unit)
                     }
                 }
                 if (open) MenuRow(Icons.Default.FolderOpen, tr("Open", "Abrir")) { onDismiss(); vm.openAlbum(album.dir) }
+                if (album.items.any { !it.isVideo }) MenuRow(Icons.Default.Slideshow, tr("Slideshow", "Presentación")) {
+                    onDismiss()
+                    vm.push(Screen.Viewer(vm.sorted(album.items.filter { !it.isVideo }).toMutableStateList(), 0, 0, slideshow = true))
+                }
                 MenuRow(Icons.Default.PushPin, if (pinned) tr("Unpin", "Quitar de fijados") else tr("Pin to the top", "Fijar arriba")) { vm.togglePin(album.dir); onDismiss() }
                 if (album.dir in vm.covers) MenuRow(Icons.Default.HideImage, tr("Remove chosen cover (automatic)", "Quitar portada elegida (automática)")) { vm.removeCover(album.dir); onDismiss() }
                 MenuRow(Icons.Default.VisibilityOff, tr("Hide folder in the vault", "Ocultar carpeta en la bóveda")) { step = "hide" }

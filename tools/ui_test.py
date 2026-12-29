@@ -174,6 +174,51 @@ def t_foto():
     note(f"arrastre en diagonal en foto: {b} -> {c}")
     back(); alive("tras mas")
 
+def t_secciones():
+    fresh(); time.sleep(4)
+    # apenas se toca, la sección ya está dibujada
+    for nombre in ("Videos", "Albums", "Favorites", "Gallery"):
+        seccion(nombre, 0.4); shot("40s_al_instante_" + nombre)
+        time.sleep(1.5)
+        note(f"{nombre}: estreno={find('layout Stage') is not None} albumes={find('layout Covers') is not None} galeria={find('layout Mosaic') is not None}")
+    # quitar los botones de diseño sección por sección
+    for nombre in ("Gallery", "Videos", "Albums"):
+        seccion(nombre, 2); click("View", 2); shot("41s_vista_" + nombre)
+        bajar("Layout buttons", 1.5) if find("Layout buttons") is None else click("Layout buttons", 1.5)
+        p = find("Layout buttons")
+        if p: tap(930, p[1] + 20, 1.5)
+        back(); shot("42s_sin_botones_" + nombre)
+        note(f"{nombre} sin botones: {[x for x in texts('layout ')]}")
+    seccion("Gallery", 2); seccion("Videos", 2); shot("43s_videos_sin_botones")
+    click("Settings", 3); click("Layout buttons in every section", 1.5); shot("44s_ajustes"); back()
+    for nombre in ("Gallery", "Videos", "Albums"):
+        seccion(nombre, 2); note(f"{nombre} con botones otra vez: {len(texts('layout '))}")
+        shot("45s_con_botones_" + nombre)
+
+def t_presentacion():
+    fresh(); click("foto_", 4, True)
+    note(f"miniaturas: {texts('thumb ')}")
+    shot("46p_foto_con_miniaturas")
+    click("thumb 3", 2); note(f"tocar miniatura 3: {texts('/3')}")
+    click("thumb 1", 2); click("More", 2); click("Slideshow", 1.5); shot("47p_presentacion_inicio")
+    a = texts("slideshow "); time.sleep(4); shot("48p_presentacion_siguiente"); b = texts("slideshow ")
+    time.sleep(4); shot("49p_presentacion_otra"); c = texts("slideshow ")
+    note(f"la presentación avanza sola: {a} -> {b} -> {c}")
+    tap(540, 1100, 1.0); shot("50p_presentacion_controles")
+    note(f"controles: pausa={find('Pause')} cerrar={find('Close')}")
+    if find("Pause") is None: tap(540, 1100, 1.0)
+    click("Pause", 1); d = texts("slideshow "); time.sleep(6); e = texts("slideshow ")
+    note(f"en pausa no avanza: {d} -> {e}")
+    tap(980, 1100, 1.5); f = texts("slideshow "); tap(100, 1100, 1.5); g = texts("slideshow ")
+    note(f"toque derecha e izquierda: {e} -> {f} -> {g}")
+    swipe(900, 1100, 150, 1100, 250, 1.5); note(f"deslizar: {g} -> {texts('slideshow ')}")
+    if find("Close") is None: tap(540, 1100, 1.0)
+    click("Close", 2); note(f"al cerrar queda en: {texts('/3')}"); shot("51p_al_cerrar")
+    back(); alive("tras presentacion")
+    seccion("Albums", 3); mantener("album Vacaciones"); time.sleep(1); shot("52p_menu_album")
+    click("Slideshow", 3); shot("53p_desde_album"); note(f"desde álbum: {texts('slideshow ')}")
+    back(); note(f"atrás vuelve a álbumes: {find('layout Covers') is not None}")
+
 def pagina(): return next((x.split("  ")[-1] for x in texts("  ·  ") if "/" in x), None)
 def tiempos(): return [x for x in texts(":") if re.fullmatch(r"\d+:\d\d", x)]
 
@@ -330,6 +375,16 @@ def t_organizar():
     if p: swipe(p[0], p[1] - 40, p[0], p[1] - 40, 900)
     shot("25_fijar"); click("Pin first"); shot("26_fijada")
     back(); click("Keep them", 3); alive("tras organizar")
+    # carpeta chica hasta el final: se ve el resumen
+    fresh(); seccion("Albums", 3); click("album Vacaciones", 3); click("Organize", 4)
+    p = find("Keep")
+    note(f"boton conservar: {p}")
+    if p:
+        for i in range(40):
+            tap(*p, 0.9)
+            if i == 1: shot("26b_organizar_botones")
+            if i % 4 == 3 and find("Finish"): break
+    shot("26c_resumen"); click("Finish", 3); alive("tras resumen")
 
 def t_ajustes():
     fresh(); click("Settings"); shot("27_ajustes")
@@ -573,7 +628,7 @@ def t_barra():
     note(f"la rueda responde con la barra visible: {find('Theme') is not None}")
     shot("94_ajustes_tras_deslizar")
 
-for test in [t_inicio, t_portada, t_foto, t_video, t_pistas, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_unir, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
+for test in [t_inicio, t_secciones, t_presentacion, t_portada, t_foto, t_video, t_pistas, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_unir, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
     # para repetir solo algunas pruebas: tools/solo.txt con sus nombres
     if os.path.exists("tools/solo.txt") and test.__name__ not in open("tools/solo.txt").read().split(): continue
     note(f"=== {test.__name__}")
