@@ -183,7 +183,7 @@ fun AlbumPickerDialog(vm: GalleryVM, title: String, onDismiss: () -> Unit, onPic
         Text(title, Modifier.padding(start = 20.dp, bottom = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
-            modifier = Modifier.heightIn(max = 420.dp),
+            modifier = Modifier.heightIn(max = 520.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)

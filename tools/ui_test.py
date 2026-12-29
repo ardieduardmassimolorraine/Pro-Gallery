@@ -190,7 +190,7 @@ def t_secciones():
         back(); shot("42s_sin_botones_" + nombre)
         note(f"{nombre} sin botones: {[x for x in texts('layout ')]}")
     seccion("Gallery", 2); seccion("Videos", 2); shot("43s_videos_sin_botones")
-    click("Settings", 3); click("Layout buttons in every section", 1.5); shot("44s_ajustes"); back()
+    click("Settings", 3); bajar("Layout buttons in every section", 1.5); shot("44s_ajustes"); back()
     for nombre in ("Gallery", "Videos", "Albums"):
         seccion(nombre, 2); note(f"{nombre} con botones otra vez: {len(texts('layout '))}")
         shot("45s_con_botones_" + nombre)
@@ -200,24 +200,43 @@ def t_presentacion():
     note(f"miniaturas: {texts('thumb ')}")
     shot("46p_foto_con_miniaturas")
     click("thumb 3", 2); note(f"tocar miniatura 3: {texts('/3')}")
-    click("thumb 1", 2); click("More", 2); click("Slideshow", 1.5); shot("47p_presentacion_inicio")
-    a = texts("slideshow "); time.sleep(4); shot("48p_presentacion_siguiente"); b = texts("slideshow ")
-    time.sleep(4); shot("49p_presentacion_otra"); c = texts("slideshow ")
-    note(f"la presentación avanza sola: {a} -> {b} -> {c}")
-    tap(540, 1100, 1.0); shot("50p_presentacion_controles")
-    note(f"controles: pausa={find('Pause')} cerrar={find('Close')}")
-    if find("Pause") is None: tap(540, 1100, 1.0)
-    click("Pause", 1); d = texts("slideshow "); time.sleep(6); e = texts("slideshow ")
-    note(f"en pausa no avanza: {d} -> {e}")
-    tap(980, 1100, 1.5); f = texts("slideshow "); tap(100, 1100, 1.5); g = texts("slideshow ")
-    note(f"toque derecha e izquierda: {e} -> {f} -> {g}")
-    swipe(900, 1100, 150, 1100, 250, 1.5); note(f"deslizar: {g} -> {texts('slideshow ')}")
-    if find("Close") is None: tap(540, 1100, 1.0)
+    click("thumb 1", 2); click("More", 2); click("Slideshow", 0.3); shot("47p_presentacion_inicio")
+    time.sleep(3); shot("48p_presentacion_siguiente")
+    time.sleep(3); shot("49p_presentacion_otra")
+    # mientras se mueve, Android no deja leer la pantalla: se pausa por posición
+    tap(540, 1100, 0.8); shot("50p_presentacion_controles"); tap(540, 1980, 1.5)
+    a = texts("slideshow "); time.sleep(6); b = texts("slideshow ")
+    note(f"en pausa no avanza: {a} -> {b}; controles: {find('Play')} {find('Close')}")
+    tap(980, 1100, 1.5); c = texts("slideshow "); tap(100, 1100, 1.5); d = texts("slideshow ")
+    note(f"toque derecha e izquierda: {b} -> {c} -> {d}")
+    swipe(900, 1100, 150, 1100, 250, 1.5); note(f"deslizar: {d} -> {texts('slideshow ')}")
+    shot("50q_en_pausa")
     click("Close", 2); note(f"al cerrar queda en: {texts('/3')}"); shot("51p_al_cerrar")
-    back(); alive("tras presentacion")
-    seccion("Albums", 3); mantener("album Vacaciones"); time.sleep(1); shot("52p_menu_album")
-    click("Slideshow", 3); shot("53p_desde_album"); note(f"desde álbum: {texts('slideshow ')}")
-    back(); note(f"atrás vuelve a álbumes: {find('layout Covers') is not None}")
+    fresh(); seccion("Albums", 3); mantener("album Vacaciones"); time.sleep(1); shot("52p_menu_album")
+    click("Slideshow", 0.8); shot("53p_desde_album")
+    back(2); note(f"atrás vuelve a álbumes: {find('album Vacaciones') is not None}")
+
+def t_mover():
+    fresh(); n0, v0 = total(), en("Vacaciones")
+    f = [p for p in fotos_en_pantalla() if 300 < p[2] < 1500]
+    origen = [d for d, x, y in f if int(d.split("_")[1].split(".")[0]) % 8 in (1, 2, 3, 4)][:2]
+    pts = [(x, y) for d, x, y in f if d in origen]
+    if not pts: note("sin fotos para mover"); return
+    swipe(pts[0][0], pts[0][1], pts[0][0], pts[0][1], 900)
+    for p in pts[1:]: tap(*p, 1)
+    shot("57_panel"); note(f"elegidas {origen}: {texts('selected')}")
+    click("More", 2); shot("57b_mas_seleccion"); back()
+    click("Move", 2); shot("58_carpetas")
+    click("Vacaciones", 2); shot("58b_deshacer")
+    note(f"mover: Vacaciones {v0}->{en('Vacaciones')}, fotos {n0}->{total()}")
+    click("Undo", 4); note(f"deshacer: Vacaciones {en('Vacaciones')} (antes {v0}), fotos {total()}")
+    # desde el visor: panel "Guardar en" y "Mover a"
+    fresh(); click("foto_", 4, True); click("More", 2); shot("59_mas_foto")
+    click("Sort into", 2); shot("59b_guardar_en"); back()
+    click("More", 2); click("Move to", 2); shot("59c_mover_a")
+    click("Vacaciones", 2); shot("59d_movida_visor")
+    note(f"mover desde visor: Vacaciones {v0}->{en('Vacaciones')}")
+    click("Undo", 4); shot("59e_deshecho"); note(f"deshacer en visor: Vacaciones {en('Vacaciones')} (antes {v0}), {texts('.jpg')}")
 
 def pagina(): return next((x.split("  ")[-1] for x in texts("  ·  ") if "/" in x), None)
 def tiempos(): return [x for x in texts(":") if re.fullmatch(r"\d+:\d\d", x)]
@@ -431,7 +450,7 @@ def t_p30():
     seccion("Favorites"); shot("44_p30_favoritos")
     seccion("Videos", 4); shot("44b_p30_videos")
     # elegir videos: aparece "Pin"
-    mantener("premiere ", prefix=True); shot("44d_fijar_video"); click("Pin", 3); shot("44e_fijado")
+    mantener("premiere ", prefix=True); shot("44d_fijar_video"); click("More", 2); click("Pin videos", 3); shot("44e_fijado")
     fresh(); click("Settings", 3); shot("44c_p30_ajustes"); back()
     sh(f"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{PKG}"); time.sleep(5); shot("45_icono")
 
@@ -481,9 +500,9 @@ def t_seleccion():
     if pts:
         swipe(pts[0][0], pts[0][1], pts[0][0], pts[0][1], 900)
         for p in pts[1:]: tap(*p, 1)
-    shot("57_panel"); note(f"elegidas {origen}: {texts('selected')} carpetas en el panel: {texts('move to ')}")
-    click("move to Vacaciones"); shot("58_confirmar"); click("Move", 5)
-    note(f"mover desde el panel: Vacaciones {v0}->{en('Vacaciones')}, fotos {n0}->{total()}")
+    shot("57_panel"); note(f"elegidas {origen}: {texts('selected')}")
+    click("Move", 2); click("Vacaciones", 4); shot("58_movidas")
+    note(f"mover desde la selección: Vacaciones {v0}->{en('Vacaciones')}, fotos {n0}->{total()}")
 
 def t_editor():
     fresh(); n0 = total()
@@ -605,7 +624,7 @@ def t_renombrar():
     note(f"para renombrar: {[p[0] for p in f[:2]]}")
     if len(f) < 2: return
     swipe(f[0][1], f[0][2], f[0][1], f[0][2], 900); tap(f[1][1], f[1][2], 1)
-    click("Rename", 2)
+    click("More", 2); click("Rename", 2)
     c = find("Cancel")
     if c: tap(540, c[1] - 210, 1)
     sh("input text viaje"); time.sleep(1.5); shot("92_renombrar"); click("Rename", 6, False)
@@ -628,7 +647,7 @@ def t_barra():
     note(f"la rueda responde con la barra visible: {find('Theme') is not None}")
     shot("94_ajustes_tras_deslizar")
 
-for test in [t_inicio, t_secciones, t_presentacion, t_portada, t_foto, t_video, t_pistas, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_unir, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
+for test in [t_inicio, t_secciones, t_presentacion, t_mover, t_portada, t_foto, t_video, t_pistas, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_unir, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
     # para repetir solo algunas pruebas: tools/solo.txt con sus nombres
     if os.path.exists("tools/solo.txt") and test.__name__ not in open("tools/solo.txt").read().split(): continue
     note(f"=== {test.__name__}")

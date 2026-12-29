@@ -45,6 +45,10 @@ import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.runtime.toMutableStateList
 import java.io.File
 import kotlin.math.abs
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.PushPin
 
 private class TabInfo(private val en: String, private val es: String, val icon: ImageVector) {
     val title: String get() = tr(en, es)
@@ -64,7 +68,7 @@ const val TAB_COUNT = 4
 const val VAULT_TAB = 4
 
 /** espacio libre bajo la última fila para que el panel de selección no la tape */
-val SELECTION_SPACE = 230.dp
+val SELECTION_SPACE = 130.dp
 
 fun countLabel(n: Int): String = "$n " + if (n == 1) tr("item", "elemento") else tr("items", "elementos")
 
@@ -147,6 +151,7 @@ fun HomeScreen(vm: GalleryVM) {
                                     val p = measurable.measure(constraints)
                                     layout(p.width, p.height) { p.place(if (active) 0 else p.width * 2, 0) }
                                 }
+                                .drawWithContent { if (active) drawContent() }
                                 .then(if (active) Modifier else Modifier.clearAndSetSemantics {})
                         ) { Section(vm, page, active, if (active) sel else idle) }
                     }
@@ -363,43 +368,33 @@ fun SelectionActions(vm: GalleryVM, sel: Sel, shown: List<Media>, store: Int) {
     val chosen = shown.filter { it.path in sel.paths }
     val st = if (store == 2) Trash else Vault
     var dialog by remember { mutableStateOf("") }
-    var target by remember { mutableStateOf<Album?>(null) }
     val onlyVideos = chosen.isNotEmpty() && chosen.all { it.isVideo }
     val canJoin = chosen.size in 2..COLLAGE_MAX && chosen.none { it.isVideo }
-    Column(
+    Row(
         Modifier.fillMaxWidth().soft(RoundedCornerShape(28.dp), 14.dp).clip(RoundedCornerShape(28.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 10.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 6.dp, vertical = 8.dp)
     ) {
-        // panel de carpetas: un toque y lo elegido se mueve ahí
-        if (store == 0) MoveStrip(vm, chosen, onNew = { dialog = "new" }) { target = it }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            if (store == 0) {
-                Action(Icons.Default.Share, tr("Share", "Enviar")) { shareMedia(ctx, chosen) }
-                Action(Icons.Default.Favorite, tr("Favorite", "Favorito")) { vm.toggleFavorite(chosen.map { it.path }); sel.clear() }
-                if (onlyVideos) Action(Icons.Default.PushPin, tr("Pin", "Fijar")) { vm.pinVideos(chosen.map { it.path }); sel.clear() }
-                if (canJoin) Action(Icons.Default.AutoAwesomeMosaic, tr("Collage", "Unir")) { vm.push(Screen.Collage(chosen)); sel.clear() }
-                Action(Icons.Default.ContentCopy, tr("Copy", "Copiar")) { dialog = "copy" }
-                Action(Icons.Default.DriveFileRenameOutline, tr("Rename", "Nombre")) { dialog = "rename" }
-                Action(Icons.Default.VisibilityOff, tr("Hide", "Ocultar")) { vm.hide(chosen) { sel.clear() } }
-                Action(Icons.Default.Delete, tr("Delete", "Eliminar")) { vm.delete(chosen) { sel.clear() } }
-            } else {
-                Action(Icons.Default.Restore, tr("Restore", "Restaurar")) { vm.restore(chosen, st) { sel.clear() } }
-                Action(Icons.Default.DeleteForever, tr("Delete forever", "Borrar ya")) { dialog = "delete" }
-            }
+        if (store == 0) {
+            Action(Icons.Default.Share, tr("Share", "Enviar")) { shareMedia(ctx, chosen) }
+            Action(Icons.Default.Favorite, tr("Favorite", "Favorito")) { vm.toggleFavorite(chosen.map { it.path }); sel.clear() }
+            Action(Icons.Default.DriveFileMove, tr("Move", "Mover")) { dialog = "move" }
+            Action(Icons.Default.Delete, tr("Delete", "Eliminar")) { vm.delete(chosen) { sel.clear() } }
+            Action(Icons.Default.MoreHoriz, tr("More", "Más")) { dialog = "more" }
+        } else {
+            Action(Icons.Default.Restore, tr("Restore", "Restaurar")) { vm.restore(chosen, st) { sel.clear() } }
+            Action(Icons.Default.DeleteForever, tr("Delete forever", "Borrar ya")) { dialog = "delete" }
         }
     }
-    target?.let { a ->
-        AlertDialog(
-            onDismissRequest = { target = null },
-            title = { Text(tr("Move to “${a.name}”?", "¿Mover a «${a.name}»?")) },
-            text = { Text(countLabel(chosen.size)) },
-            confirmButton = { TextButton(onClick = { target = null; vm.move(chosen, a.dir) { sel.clear() } }) { Text(tr("Move", "Mover")) } },
-            dismissButton = { TextButton(onClick = { target = null }) { Text(tr("Cancel", "Cancelar")) } }
-        )
-    }
     when (dialog) {
-        "new" -> TextInputDialog(tr("New folder", "Nueva carpeta"), "", tr("Move here", "Mover aquí"), { dialog = "" }) { name ->
-            dialog = ""; vm.move(chosen, vm.folderPath(name)) { sel.clear() }
+        "move" -> AlbumPickerDialog(vm, tr("Move to…", "Mover a…"), { dialog = "" }) { dir -> dialog = ""; vm.move(chosen, dir) { sel.clear() } }
+        "more" -> BottomSheet({ dialog = "" }) {
+            Column(Modifier.padding(bottom = 16.dp)) {
+                MenuRow(Icons.Default.ContentCopy, tr("Copy to…", "Copiar a…")) { dialog = "copy" }
+                MenuRow(Icons.Default.DriveFileRenameOutline, tr("Rename", "Renombrar")) { dialog = "rename" }
+                if (onlyVideos) MenuRow(Icons.Default.PushPin, tr("Pin videos", "Fijar videos")) { dialog = ""; vm.pinVideos(chosen.map { it.path }); sel.clear() }
+                if (canJoin) MenuRow(Icons.Default.AutoAwesomeMosaic, tr("Collage", "Unir fotos")) { dialog = ""; vm.push(Screen.Collage(chosen)); sel.clear() }
+                MenuRow(Icons.Default.VisibilityOff, tr("Hide in the vault", "Ocultar en la bóveda")) { dialog = ""; vm.hide(chosen) { sel.clear() } }
+            }
         }
         "rename" -> TextInputDialog(tr("Rename ${chosen.size} files as…", "Renombrar ${chosen.size} como…"), "", tr("Rename", "Renombrar"), { dialog = "" }) { base ->
             dialog = ""; vm.renameMany(chosen, base) { sel.clear() }
@@ -424,38 +419,11 @@ fun ConfirmDialog(title: String, text: String, ok: String, onDismiss: () -> Unit
     )
 }
 
-/** Carpetas a un toque mientras hay fotos elegidas: fijadas primero, luego las que más usas. */
-@Composable
-private fun MoveStrip(vm: GalleryVM, chosen: List<Media>, onNew: () -> Unit, onPick: (Album) -> Unit) {
-    val only = chosen.map { it.dir }.distinct().singleOrNull()
-    val folders = remember(vm.albums, vm.pinned, vm.opens) { vm.foldersByUse() }.filter { it.dir != only }
-    Text(tr("Move to", "Mover a"), Modifier.padding(start = 18.dp, top = 2.dp, bottom = 8.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-        item {
-            Column(Modifier.width(66.dp).clickable { onNew() }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Add, null)
-                }
-                Text(tr("New", "Nueva"), fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 5.dp))
-            }
-        }
-        items(folders, key = { it.dir }) { a ->
-            Column(
-                Modifier.width(66.dp).clickable { onPick(a) }.semantics { contentDescription = "move to " + a.name },
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Photo(a.cover, Modifier.size(56.dp).clip(CircleShape))
-                Text(a.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
-            }
-        }
-    }
-}
-
 @Composable
 private fun RowScope.Action(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onClick() }.padding(horizontal = 1.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, label, Modifier.size(23.dp))
-        Text(label, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp), maxLines = 1)
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable { onClick() }.padding(horizontal = 1.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, label, Modifier.size(27.dp))
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 5.dp), maxLines = 1)
     }
 }
 

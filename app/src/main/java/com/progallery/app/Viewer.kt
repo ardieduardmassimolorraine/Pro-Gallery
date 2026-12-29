@@ -325,6 +325,13 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
 
     BackHandler { if (locked) locked = false else if (panel) panel = false else vm.pop() }
 
+    // si se mueve sin querer, "Deshacer" la devuelve a su sitio y a la pantalla
+    fun moveCurrent(dir: String) {
+        val item = m
+        val at = list.indexOf(item)
+        vm.move(listOf(item), dir, restore = { if (item !in list) list.add(at.coerceIn(0, list.size), item) }) { n -> if (n > 0) list.remove(item) }
+    }
+
     fun capture() {
         val s = Shot(surface.picture())
         shot = s
@@ -362,7 +369,8 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
             val pinned = m.path in vm.pinnedVideos
             item(Icons.Default.PushPin, if (pinned) tr("Unpin", "Desfijar") else tr("Pin video", "Fijar video"), pinned) { vm.togglePinVideo(m.path) }
         }
-        item(Icons.Default.DriveFileMove, tr("Move to", "Mover a")) { panel = true }
+        item(Icons.Default.Folder, tr("Sort into", "Guardar en")) { panel = true }
+        item(Icons.Default.DriveFileMove, tr("Move to", "Mover a")) { dialog = "move" }
         item(Icons.Default.ContentCopy, tr("Copy to", "Copiar a")) { dialog = "copy" }
         item(Icons.Default.VisibilityOff, tr("Hide", "Ocultar")) { vm.hide(listOf(m)) { n -> if (n > 0) list.remove(m) } }
         item(Icons.Default.DriveFileRenameOutline, tr("Rename", "Renombrar")) { dialog = "rename" }
@@ -561,7 +569,7 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         ) {
             QuickSortPanel(
                 vm, current = m.dir,
-                onPick = { dir -> vm.move(listOf(m), dir) { n -> if (n > 0) list.remove(m) } },
+                onPick = { dir -> moveCurrent(dir) },
                 onNew = { dialog = "newfolder" },
                 onClose = { panel = false }
             )
@@ -607,7 +615,11 @@ fun ViewerScreen(vm: GalleryVM, list: SnapshotStateList<Media>, startIndex: Int,
         }
         "newfolder" -> TextInputDialog(tr("New folder", "Nueva carpeta"), "", tr("Create and move", "Crear y mover"), { dialog = "" }) { name ->
             dialog = ""
-            vm.move(listOf(m), vm.folderPath(name)) { n -> if (n > 0) list.remove(m) }
+            moveCurrent(vm.folderPath(name))
+        }
+        "move" -> AlbumPickerDialog(vm, tr("Move to…", "Mover a…"), { dialog = "" }) { dir ->
+            dialog = ""
+            moveCurrent(dir)
         }
         "copy" -> AlbumPickerDialog(vm, tr("Copy to…", "Copiar a…"), { dialog = "" }) { dir ->
             dialog = ""
@@ -697,7 +709,7 @@ fun QuickSortPanel(vm: GalleryVM, current: String, onPick: (String) -> Unit, onN
     val albums = vm.albums.filter { it.dir != current }
     Column(
         Modifier
-            .width(160.dp)
+            .width(208.dp)
             .fillMaxHeight(0.72f)
             .clip(RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp))
             .background(Color(0xEE101010))
@@ -705,7 +717,7 @@ fun QuickSortPanel(vm: GalleryVM, current: String, onPick: (String) -> Unit, onN
             .padding(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Move to…", "Mover a…"), Modifier.weight(1f).padding(start = 6.dp), color = Color.White, fontSize = 14.sp)
+            Text(tr("Sort into…", "Guardar en…"), Modifier.weight(1f).padding(start = 6.dp), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Close, tr("Close", "Cerrar"), tint = Color.White) }
         }
         Row(
@@ -722,12 +734,10 @@ fun QuickSortPanel(vm: GalleryVM, current: String, onPick: (String) -> Unit, onN
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(a.dir) }.padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        if (a.dir in vm.pinned) Icons.Default.PushPin else Icons.Default.Folder,
-                        null, tint = Color.White, modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(a.name, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Photo(a.cover, Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)))
+                    Spacer(Modifier.width(10.dp))
+                    Text(a.name, Modifier.weight(1f), color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (a.dir in vm.pinned) Icon(Icons.Default.PushPin, tr("Pinned", "Fijado"), tint = Color.White, modifier = Modifier.size(15.dp))
                 }
             }
         }

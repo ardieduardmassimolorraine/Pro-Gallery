@@ -254,6 +254,7 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
         if (!inVault) return
         onBackground?.invoke()
         vaultUnlocked = false
+        undo = null
         tab = 0
         stack = listOf(Screen.Home)
     }
@@ -363,16 +364,41 @@ class GalleryVM(app: Application) : AndroidViewModel(app) {
         op({ tr("$it deleted forever", "$it eliminados para siempre") }, l, { st.delete(l) }, done)
     fun emptyTrash() = deleteForever(trash, Trash)
 
-    fun move(l: List<Media>, dir: String, done: (Int) -> Unit = {}) = op({ tr("$it moved", "$it movidos") }, l, {
-        var n = 0
-        for (m in l) {
-            if (m.dir == dir) continue
-            val np = Repo.moveOne(ctx, m, dir) ?: continue
-            viewModelScope.launch { moveFavorite(m.path, np) }
-            n++
+    /** lo último que se movió, mientras todavía se puede deshacer */
+    class Undo(val text: String, val run: () -> Unit)
+    var undo by mutableStateOf<Undo?>(null)
+
+    fun move(l: List<Media>, dir: String, restore: () -> Unit = {}, done: (Int) -> Unit = {}) {
+        dropLocal(l.map { it.path })
+        undo = null
+        viewModelScope.launch {
+            val moved = withContext(Dispatchers.IO) {
+                val out = ArrayList<Pair<String, Media>>()
+                for (m in l) {
+                    if (m.dir == dir) continue
+                    try { Repo.moveOne(ctx, m, dir)?.let { out.add(it to m) } } catch (e: Exception) { }
+                }
+                out
+            }
+            moved.forEach { (path, m) -> moveFavorite(m.path, path) }
+            val n = moved.size
+            val name = File(dir).name
+            if (n == 0) toast = tr("Nothing was moved", "No se movió nada")
+            else undo = Undo(if (n == 1) tr("Moved to $name", "Movido a $name") else tr("$n moved to $name", "$n movidos a $name")) { undoMove(moved, restore) }
+            done(n)
+            refresh()
         }
-        n
-    }, done)
+    }
+
+    private fun undoMove(moved: List<Pair<String, Media>>, restore: () -> Unit) {
+        undo = null
+        viewModelScope.launch {
+            val back = withContext(Dispatchers.IO) { moved.filter { (path, m) -> Repo.moveBack(ctx, path, m) } }
+            back.forEach { (path, m) -> moveFavorite(path, m.path) }
+            if (back.size == moved.size) restore() else toast = tr("Could not undo everything", "No se pudo deshacer todo")
+            refresh()
+        }
+    }
 
     fun copy(l: List<Media>, dir: String, done: (Int) -> Unit = {}) = op({ tr("$it copied", "$it copiados") }, emptyList(), { Repo.copyTo(ctx, l, dir) }, done)
     fun saveCopy(m: Media) = op({ tr("Saved to Pictures/ProGallery", "Guardado en Pictures/ProGallery") }, emptyList(), { Repo.copyTo(ctx, listOf(m), folderPath("ProGallery")) })

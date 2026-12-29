@@ -34,6 +34,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 @Composable
 fun AppRoot(vm: GalleryVM, onRequestAccess: () -> Unit) {
@@ -83,6 +94,22 @@ fun AppRoot(vm: GalleryVM, onRequestAccess: () -> Unit) {
                 is Screen.Duplicates -> DuplicatesScreen(vm)
                 is Screen.Connect -> ConnectScreen(vm)
                 is Screen.Collage -> CollageScreen(vm, s.items)
+            }
+        }
+    }
+
+    vm.undo?.let { u ->
+        LaunchedEffect(u) { delay(7000); if (vm.undo === u) vm.undo = null }
+        Box(Modifier.fillMaxSize().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 96.dp), contentAlignment = Alignment.BottomCenter) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xF2202024)).padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(u.text, Modifier.weight(1f), color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    tr("Undo", "Deshacer"), color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(CircleShape).background(Color.White).clickable { u.run() }.padding(horizontal = 18.dp, vertical = 10.dp)
+                )
             }
         }
     }

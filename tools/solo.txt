@@ -1,1 +1,1 @@
-t_secciones t_presentacion t_foto t_disenos t_albumes t_organizar t_editor
+t_secciones t_presentacion t_mover t_disenos t_albumes t_seleccion t_renombrar t_vistas
