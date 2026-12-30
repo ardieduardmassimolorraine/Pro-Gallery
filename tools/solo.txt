@@ -1,1 +1,0 @@
-t_editor t_unir t_presentacion t_doblaje t_pistas
