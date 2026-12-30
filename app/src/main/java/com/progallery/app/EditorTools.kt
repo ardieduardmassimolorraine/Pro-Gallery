@@ -115,10 +115,16 @@ fun TextLayer(
                 val selected = stNow.texts.firstOrNull { it.id == selNow }
                 if (selected != null && (down.position - corner(selected, -1f, -1f)).getDistance() < handle * 1.7f) {
                     // botón de borrar
-                    do { val ev = awaitPointerEvent() } while (ev.changes.any { it.pressed })
-                    liveNow(stNow.copy(texts = stNow.texts.filter { it.id != selected.id }))
-                    select(null)
-                    done()
+                    var clean = true
+                    do {
+                        val ev = awaitPointerEvent()
+                        if (ev.changes.size > 1 || (ev.changes.first().position - down.position).getDistance() > viewConfiguration.touchSlop * 2) clean = false
+                    } while (ev.changes.any { it.pressed })
+                    if (clean) {
+                        liveNow(stNow.copy(texts = stNow.texts.filter { it.id != selected.id }))
+                        select(null)
+                        done()
+                    }
                     return@awaitEachGesture
                 }
                 val resizing = selected != null && (down.position - corner(selected, 1f, 1f)).getDistance() < handle * 1.7f

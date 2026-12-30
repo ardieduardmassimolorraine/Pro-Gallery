@@ -85,7 +85,7 @@ private fun stepName(a: EditState, b: EditState): String {
     fun num(name: String, x: Float, y: Float): String? =
         if (x == y) null else "$name ${if (y > 0) "+" else ""}${y.toInt()}"
     val changes = ADJUSTMENTS.mapNotNull { num(tr(it.en, it.es), it.get(a), it.get(b)) }
-    if (changes.size > 2) return tr("Auto enhance", "Mejora automática")
+    if (changes.size > 2) return tr("Several adjustments", "Varios ajustes")
     if (b == EditState()) return tr("Back to the original", "Volver al original")
     return when {
         a.filter != b.filter -> tr("Filter: ", "Filtro: ") + label(Filters.all[b.filter].name)
@@ -303,8 +303,9 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                     if (!changed) Banner(
                         tr("Edited here before · continue from the original", "Ya la editaste · seguir desde el original"),
                         Modifier.align(Alignment.TopCenter).clickable {
-                            path = source
+                            src = null
                             layers = null
+                            path = source
                             history.add(state)
                             st = state
                             earlier = null

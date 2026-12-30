@@ -72,7 +72,7 @@ private val DETAIL = listOf(
     Adj("Sharpness", "Nitidez", Icons.Default.ChangeHistory, 0f, { it.sharpen }, { s, v -> s.copy(sharpen = v) }),
     Adj("Structure", "Estructura", Icons.Default.Texture, -100f, { it.structure }, { s, v -> s.copy(structure = v) }),
     Adj("Clarity", "Claridad", Icons.Default.Details, -100f, { it.clarity }, { s, v -> s.copy(clarity = v) }),
-    Adj("Noise removal", "Quitar ruido", Icons.Default.BlurLinear, 0f, { it.denoise }, { s, v -> s.copy(denoise = v) }),
+    Adj("Noise", "Ruido", Icons.Default.BlurLinear, 0f, { it.denoise }, { s, v -> s.copy(denoise = v) }),
     Adj("Vignette", "Viñeta", Icons.Default.Vignette, 0f, { it.vignette }, { s, v -> s.copy(vignette = v) }),
     Adj("Grain", "Grano", Icons.Default.Grain, 0f, { it.grain }, { s, v -> s.copy(grain = v) })
 )
@@ -373,7 +373,11 @@ fun CropPanel(ui: EditorUi, st: EditState, photo: Bitmap?, onApply: (EditState) 
 @Composable
 fun RetouchPanel(ui: EditorUi, st: EditState, onApply: (EditState) -> Unit, onLive: (EditState) -> Unit, onCommit: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Chips(listOf(tr("Remove blemish", "Quitar manchas"), tr("Adjust an area", "Ajustar una zona")), ui.retouchTab) { ui.retouchTab = it }
+        val sel = st.locals.firstOrNull { it.id == ui.local }
+        if (ui.retouchTab == 1 && sel != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(tr("Delete point", "Borrar punto"), false) { onApply(st.copy(locals = st.locals.filter { it.id != sel.id })); ui.local = null }
+            Chip(tr("Done", "Listo"), true) { ui.local = null }
+        } else Chips(listOf(tr("Remove blemish", "Quitar manchas"), tr("Adjust an area", "Ajustar una zona")), ui.retouchTab) { ui.retouchTab = it }
         if (ui.retouchTab == 0) {
             Note(tr("Works best on small things over even backgrounds: pimples, dust, a wire.", "Va mejor con cosas pequeñas sobre fondos parejos: granitos, polvo, un cable."))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -388,12 +392,11 @@ fun RetouchPanel(ui: EditorUi, st: EditState, onApply: (EditState) -> Unit, onLi
             }
             Chip(tr("Undo all fixes", "Quitar correcciones"), false, st.spots.isNotEmpty()) { onApply(st.copy(spots = emptyList())) }
         } else {
-            val sel = st.locals.firstOrNull { it.id == ui.local }
             fun change(next: (Local) -> Local) = st.copy(locals = st.locals.map { if (it.id == sel?.id) next(it) else it })
             fun fade(kind: Int) {
                 val id = System.nanoTime()
                 val top = kind == LOCAL_TOP
-                val new = Local(id, kind, 0.5f, if (top) 0.35f else 0.65f, brightness = -30f)
+                val new = Local(id, kind, 0.12f, if (top) 0.35f else 0.65f, brightness = -30f)
                 ui.local = id
                 ui.localPart = 0
                 onApply(st.copy(locals = st.locals + new))
@@ -418,10 +421,6 @@ fun RetouchPanel(ui: EditorUi, st: EditState, onApply: (EditState) -> Unit, onLi
                             })
                         }, onDone = onCommit)
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip(tr("Delete point", "Borrar punto"), false) { onApply(st.copy(locals = st.locals.filter { it.id != sel.id })); ui.local = null }
-                    Chip(tr("Done", "Listo"), false) { ui.local = null }
                 }
             }
         }

@@ -154,7 +154,7 @@ fun Stage(
                 }
             )
             ui.curvesOpen && !comparing -> CurvesOverlay(layers.photo, st, ui.channel, onLive, onCommit)
-            tool == TOOL_ADJUST -> AdjustGestures(st, ui, onLive, onCommit)
+            tool == TOOL_ADJUST && ui.group <= GROUP_DETAIL -> AdjustGestures(st, ui, onLive, onCommit)
             cropping -> CropOverlay(
                 fit = fit, crop = st.crop, ratio = ratioFor(st.cropRatio, fit.width / fit.height), iw = fit.width, ih = fit.height,
                 onChange = { onLive(st.copy(crop = it)) }, onDone = onCommit
@@ -378,11 +378,11 @@ private fun AdjustGestures(st: EditState, ui: EditorUi, onLive: (EditState) -> U
                 val value = item.get(st).roundToInt()
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .background(if (on) Color.White else Color.Transparent)
                         .padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
-                    Text(tr(item.en, item.es), Modifier.weight(1f), color = if (on) MaterialTheme.colorScheme.onPrimary else Color.White, fontSize = 13.sp)
-                    Text("$value", color = if (on) MaterialTheme.colorScheme.onPrimary else Color(0xB3FFFFFF), fontSize = 13.sp)
+                    Text(tr(item.en, item.es), Modifier.weight(1f), color = if (on) Color.Black else Color.White, fontSize = 13.sp)
+                    Text("$value", color = if (on) Color.Black else Color(0xB3FFFFFF), fontSize = 13.sp)
                 }
             }
         }
