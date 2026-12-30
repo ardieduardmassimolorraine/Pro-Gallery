@@ -28,6 +28,7 @@ def nodes():
     return out
 def find(label, prefix=False, has=False):
     for t, d, x, y in nodes():
+        if (x, y) == (0, 0): continue
         if t == label or d == label or (prefix and (t.startswith(label) or d.startswith(label))) or (has and (label in t or label in d)):
             return x, y
     return None
@@ -288,8 +289,7 @@ def t_video():
     note(f"velocidad elegida: {texts('×')}")
     if find("More") is None: tap(540, 700, 1)
     click("More", 2); shot("09d_mas_video"); back()
-    if find("Mini player") is None: tap(540, 700, 1)
-    click("Mini player", 5); shot("09e_mini"); note(f"mini: {re.findall(r'mPictureInPicture.*|mBounds.*', sh('dumpsys activity activities'))[:2]}")
+    mostrar_controles(); click("Mini player", 5); shot("09e_mini"); note(f"mini: {re.findall(r'mPictureInPicture.*|mBounds.*', sh('dumpsys activity activities'))[:2]}")
     sh(f"am start -n {PKG}/.MainActivity"); time.sleep(4)
     mostrar_controles(); tap(540, 1137, 1.0); mostrar_controles()
     click("Rotate", 4); shot("09_horizontal"); tap(1100, 400, 1.2); shot("10_horizontal_controles")
@@ -301,6 +301,7 @@ def abrir_video(nombre):
     return click(nombre + ".mp4", 4)
 
 def mostrar_controles():
+    sh("input keyevent 127"); time.sleep(1.5)
     if find("Subtitles and audio") is None: tap(540, 700, 1.0)
     if find("Subtitles and audio") is None: tap(540, 700, 1.0)
 
@@ -312,7 +313,7 @@ def t_doblaje():
     sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{otro}")
     abrir_video("video_1"); time.sleep(2); mostrar_controles(); click("Subtitles and audio", 2); shot("79_doblaje")
     note(f"audio aparte ofrecido: {texts('.doblaje')} opcion de anadir: {find('Add an audio file (dubbing)…') is not None}")
-    click("video_1.doblaje.m4a", 3); shot("79b_doblaje_elegido"); back(); time.sleep(3)
+    click("video_1.doblaje.m4a", 3); shot("79b_doblaje_elegido"); back(); sh("input keyevent 126"); time.sleep(4)
     note(f"suena el doblaje: {[l for l in sh('dumpsys media_session').splitlines() if 'PlaybackState' in l][:2]}")
     mostrar_controles(); click("Subtitles and audio", 2); shot("79c_sigue_elegido"); back()
     note(f"errores: {sh('logcat -d -s AndroidRuntime:E ExoPlayerImplInternal:E | tail -8')}")
