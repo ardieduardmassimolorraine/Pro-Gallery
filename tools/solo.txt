@@ -1,1 +1,0 @@
-t_video t_pistas t_doblaje t_editor t_renombrar t_fondo
