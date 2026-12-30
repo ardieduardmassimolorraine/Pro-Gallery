@@ -494,7 +494,8 @@ fun PhotoPicker(
             }
         }
         Text(
-            tr("Tap all the photos you want (from $min to $max).", "Toca todas las fotos que quieras (de $min a $max)."),
+            if (max == 1) tr("Tap the photo you want.", "Toca la foto que quieras.")
+            else tr("Tap all the photos you want (from $min to $max).", "Toca todas las fotos que quieras (de $min a $max)."),
             Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         LazyVerticalGrid(
@@ -506,7 +507,7 @@ fun PhotoPicker(
                 val at = chosen.indexOfFirst { it.path == m.path }
                 Box(
                     Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).clickable {
-                        if (at >= 0) chosen.removeAt(at) else if (chosen.size < max) chosen.add(m)
+                        if (at >= 0) chosen.removeAt(at) else if (chosen.size < max) chosen.add(m) else if (max == 1) { chosen.clear(); chosen.add(m) }
                     }
                 ) {
                     Photo(m, Modifier.fillMaxSize())

@@ -40,6 +40,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Gpu.init(this)
+        Ai.init(this)
+        Fonts.init(this)
         lifecycle.addObserver(LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_STOP && !vm.bgPlay && !isInPictureInPictureMode) vm.onBackground?.invoke()
         })

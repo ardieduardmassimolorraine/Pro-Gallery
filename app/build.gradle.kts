@@ -13,6 +13,11 @@ android {
         targetSdk = 34
         versionCode = 12
         versionName = "12"
+        // los teléfonos; para probar en el emulador se añade x86_64 con -PconEmulador
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            if (project.hasProperty("conEmulador")) abiFilters += "x86_64"
+        }
     }
 
     // en GitHub la firma se guarda entre compilaciones para poder actualizar sin desinstalar
@@ -24,7 +29,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -37,7 +42,11 @@ android {
     // falla la compilación si se usa algo que no existe en Android 9
     lint { checkOnly += "NewApi"; abortOnError = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
-    packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+    packaging {
+        resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+        // las librerías van comprimidas dentro del APK: la descarga pesa bastante menos
+        jniLibs { useLegacyPackaging = true }
+    }
 }
 
 dependencies {
@@ -56,4 +65,6 @@ dependencies {
     implementation("androidx.media3:media3-session:1.3.1")
     // compila por adelantado el código de la app al instalarla: arranca y desliza más suave
     implementation("androidx.profileinstaller:profileinstaller:1.3.1")
+    // borrar objetos y quitar el fondo, dentro del teléfono
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.2")
 }

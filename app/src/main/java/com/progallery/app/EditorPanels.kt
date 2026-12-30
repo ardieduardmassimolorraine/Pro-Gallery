@@ -2,11 +2,14 @@ package com.progallery.app
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -21,6 +24,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,9 +39,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
+import kotlin.math.abs
 import kotlin.math.max
 
 const val GROUP_LIGHT = 0
@@ -149,13 +160,13 @@ private fun Tile(name: String, icon: ImageVector, on: Boolean, used: Boolean, on
 private fun Thumb(picture: Bitmap?, name: String, on: Boolean, onClick: () -> Unit, onHold: (() -> Unit)? = null) {
     Column(Modifier.combinedClickable(onClick = onClick, onLongClick = onHold), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(width = 64.dp, height = 76.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+            Modifier.size(width = 72.dp, height = 86.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                 .border(if (on) 3.dp else 0.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(16.dp))
         ) {
             picture?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         }
         Text(
-            name, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp).widthIn(max = 70.dp), maxLines = 1,
+            name, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp).widthIn(max = 76.dp), maxLines = 1,
             color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
         )
@@ -179,12 +190,22 @@ fun FilterPanel(
     onApply: (EditState) -> Unit, onLive: (EditState) -> Unit, onCommit: () -> Unit,
     onSaveMine: () -> Unit, onImport: () -> Unit, onMenu: (MyFilter) -> Unit
 ) {
+    val groups = Filters.groups
+    val row = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { if (st.filter > 1) row.scrollToItem(st.filter - 1) }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chips(listOf(tr("Filters", "Filtros"), tr("My filters", "Mis filtros")), ui.filtersTab) { ui.filtersTab = it }
-        if (ui.filtersTab == 0) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Chips(groups.map { tr(it.first, it.second) } + tr("My filters", "Mis filtros"), ui.filtersTab) { tab ->
+            ui.filtersTab = tab
+            if (tab < groups.size) scope.launch { row.animateScrollToItem(Filters.all.indexOfFirst { it.group == tab }.coerceAtLeast(0)) }
+        }
+        if (ui.filtersTab < groups.size) {
+            LazyRow(state = row, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(Filters.all.size) { i ->
-                    Thumb(thumbs.getOrNull(i), label(Filters.all[i].name), st.filter == i, { onApply(st.copy(filter = i, filterAmt = 1f)) })
+                    Thumb(thumbs.getOrNull(i), label(Filters.all[i].name), st.filter == i, {
+                        onApply(st.copy(filter = i, filterAmt = 1f))
+                        if (Filters.all[i].group >= 0) ui.filtersTab = Filters.all[i].group
+                    })
                 }
             }
             if (st.filter != 0) Dial(
@@ -218,9 +239,10 @@ fun FilterPanel(
 private val MIX_COLORS = listOf(0xFFE5484D, 0xFFF76B15, 0xFFFFD33D, 0xFF30A46C, 0xFF29C5C9, 0xFF3E63DD, 0xFF8E4EC6, 0xFFE93D82).map { Color(it) }
 
 private val CURVE_SHAPES = listOf(
-    listOf(0f, 0f, 0.25f, 0.19f, 0.75f, 0.81f, 1f, 1f),
-    listOf(0f, 0f, 0.25f, 0.31f, 0.75f, 0.72f, 1f, 1f),
-    listOf(0f, 0.12f, 0.25f, 0.27f, 0.75f, 0.75f, 1f, 0.94f)
+    listOf(0f, 0f, 0.25f, 0.13f, 0.75f, 0.88f, 1f, 1f),
+    listOf(0f, 0f, 0.5f, 0.68f, 1f, 1f),
+    listOf(0f, 0f, 0.5f, 0.32f, 1f, 1f),
+    listOf(0f, 0.17f, 0.25f, 0.29f, 0.75f, 0.76f, 1f, 0.92f)
 )
 
 @Composable
@@ -230,7 +252,7 @@ fun AdjustPanel(ui: EditorUi, st: EditState, photo: Bitmap?, onApply: (EditState
             listOf(tr("Light", "Luz"), tr("Color", "Color"), tr("Detail", "Detalle"), tr("Curves", "Curvas"), tr("Mix", "Mezcla")), ui.group
         ) { ui.group = it; ui.picking = false }
         when (ui.group) {
-            GROUP_CURVES -> CurvesPanel(ui, st, onApply)
+            GROUP_CURVES -> CurvesPanel(ui, st, photo, onApply, onLive, onCommit)
             GROUP_MIX -> MixPanel(ui, st, onApply, onLive, onCommit)
             else -> {
                 val group = ui.group
@@ -277,18 +299,124 @@ fun AdjustPanel(ui: EditorUi, st: EditState, photo: Bitmap?, onApply: (EditState
 }
 
 @Composable
-private fun CurvesPanel(ui: EditorUi, st: EditState, onApply: (EditState) -> Unit) {
+private fun CurvesPanel(ui: EditorUi, st: EditState, photo: Bitmap?, onApply: (EditState) -> Unit, onLive: (EditState) -> Unit, onCommit: () -> Unit) {
     fun put(points: List<Float>) = onApply(
         when (ui.channel) { 0 -> st.copy(curveAll = points); 1 -> st.copy(curveR = points); 2 -> st.copy(curveG = points); else -> st.copy(curveB = points) }
     )
-    Chips(listOf("RGB", tr("Red", "Rojo"), tr("Green", "Verde"), tr("Blue", "Azul")), ui.channel) { ui.channel = it }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip(tr("Contrast", "Contraste"), false) { put(CURVE_SHAPES[0]) }
-        Chip(tr("Soft", "Suave"), false) { put(CURVE_SHAPES[1]) }
-        Chip(tr("Matte", "Mate"), false) { put(CURVE_SHAPES[2]) }
-        Chip(tr("Reset", "Quitar"), false) { put(emptyList()) }
+    Chips(listOf(tr("All", "Todo"), tr("Red", "Rojo"), tr("Green", "Verde"), tr("Blue", "Azul")), ui.channel) { ui.channel = it }
+    Row(Modifier.fillMaxWidth().height(200.dp).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CurvesGraph(photo, st, ui.channel, onLive, onCommit, Modifier.weight(1f).fillMaxHeight())
+        Column(Modifier.width(92.dp).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+            Chip(tr("Contrast", "Contraste"), false) { put(CURVE_SHAPES[0]) }
+            Chip(tr("Lighter", "Más luz"), false) { put(CURVE_SHAPES[1]) }
+            Chip(tr("Darker", "Oscuro"), false) { put(CURVE_SHAPES[2]) }
+            Chip(tr("Matte", "Mate"), false) { put(CURVE_SHAPES[3]) }
+            Chip(tr("Reset", "Quitar"), false) { put(emptyList()) }
+        }
     }
-    Note(tr("Drag the line. Touch it to add a point; pull a point out to remove it.", "Arrastra la línea. Tócala para crear un punto; sácalo fuera para borrarlo."))
+}
+
+/** La curva: tocar la línea crea un punto, arrastrarlo la mueve, sacarlo fuera lo borra. */
+@Composable
+private fun CurvesGraph(photo: Bitmap?, st: EditState, channel: Int, onLive: (EditState) -> Unit, onCommit: () -> Unit, modifier: Modifier) {
+    val stNow by rememberUpdatedState(st)
+    val live by rememberUpdatedState(onLive)
+    val done by rememberUpdatedState(onCommit)
+    val histogram = remember(photo, channel) { if (photo == null) IntArray(64) else histogram(photo, channel) }
+    val tint = listOf(Color.White, Color(0xFFFF6B6B), Color(0xFF5BD68A), Color(0xFF6FA8FF))[channel]
+
+    fun pointsOf(s: EditState): List<Float> =
+        listOf(s.curveAll, s.curveR, s.curveG, s.curveB)[channel].ifEmpty { listOf(0f, 0f, 1f, 1f) }
+    fun with(s: EditState, p: List<Float>): EditState {
+        val v = if (p == listOf(0f, 0f, 1f, 1f)) emptyList() else p
+        return when (channel) { 0 -> s.copy(curveAll = v); 1 -> s.copy(curveR = v); 2 -> s.copy(curveG = v); else -> s.copy(curveB = v) }
+    }
+
+    Canvas(
+        modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF17171C)).pointerInput(channel) {
+            val pad = 14.dp.toPx()
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                val w = size.width - pad * 2
+                val h = size.height - pad * 2
+                fun toCurve(p: Offset) = Offset((p.x - pad) / w, 1f - (p.y - pad) / h)
+                val points = pointsOf(stNow).chunked(2).map { Offset(it[0], it[1]) }.toMutableList()
+                val at = toCurve(down.position)
+                var i = points.indices.minBy { abs(points[it].x - at.x) * w + abs(points[it].y - at.y) * h * 0.4f }
+                if (abs(points[i].x - at.x) * w > 26.dp.toPx() && points.size < 9 && at.x > points.first().x && at.x < points.last().x) {
+                    i = points.indexOfFirst { it.x > at.x }
+                    points.add(i, Offset(at.x, at.y.coerceIn(0f, 1f)))
+                }
+                var removed = false
+                fun push() = live(with(stNow, points.flatMap { listOf(it.x, it.y) }))
+                push()
+                do {
+                    val ev = awaitPointerEvent()
+                    val ch = ev.changes.first()
+                    if (ch.positionChanged() && !removed) {
+                        val c = toCurve(ch.position)
+                        val inner = i > 0 && i < points.lastIndex
+                        // sacar un punto fuera de la gráfica lo borra
+                        if (inner && (c.y > 1.18f || c.y < -0.18f)) {
+                            points.removeAt(i)
+                            removed = true
+                        } else {
+                            val x = if (inner) c.x.coerceIn(points[i - 1].x + 0.04f, max(points[i - 1].x + 0.04f, points[i + 1].x - 0.04f)) else points[i].x
+                            points[i] = Offset(x, c.y.coerceIn(0f, 1f))
+                        }
+                        push()
+                        ch.consume()
+                    }
+                } while (ev.changes.any { it.pressed })
+                done()
+            }
+        }
+    ) {
+        val pad = 14.dp.toPx()
+        val w = size.width - pad * 2
+        val h = size.height - pad * 2
+        fun at(x: Float, y: Float) = Offset(pad + x * w, pad + (1f - y) * h)
+        val top = histogram.maxOrNull()?.coerceAtLeast(1) ?: 1
+        for (v in 0 until 64) {
+            val bar = (histogram[v].toFloat() / top) * h * 0.7f
+            drawRect(tint.copy(alpha = 0.22f), Offset(pad + v * w / 64f, pad + h - bar), Size(w / 64f, bar))
+        }
+        for (i in 0..4) {
+            drawLine(Color(0x33FFFFFF), at(i / 4f, 0f), at(i / 4f, 1f), 1f)
+            drawLine(Color(0x33FFFFFF), at(0f, i / 4f), at(1f, i / 4f), 1f)
+        }
+        drawLine(Color(0x55FFFFFF), at(0f, 0f), at(1f, 1f), 1.dp.toPx())
+        val points = pointsOf(st)
+        val table = Engine.curveTable(points)
+        val path = Path()
+        for (i in 0..255) {
+            val p = at(i / 255f, table[i])
+            if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+        }
+        drawPath(path, tint, style = Stroke(3.dp.toPx()))
+        for (i in 0 until points.size / 2) {
+            val p = at(points[i * 2], points[i * 2 + 1])
+            drawCircle(Color.Black, 9.dp.toPx(), p)
+            drawCircle(tint, 9.dp.toPx(), p, style = Stroke(3.dp.toPx()))
+        }
+    }
+}
+
+/** Cuántos puntos de la foto hay en cada nivel (64 barras). canal 0 = luz. */
+private fun histogram(photo: Bitmap, channel: Int): IntArray {
+    val small = Bitmap.createScaledBitmap(photo, 128, 128, true)
+    val px = IntArray(128 * 128)
+    small.getPixels(px, 0, 128, 0, 0, 128, 128)
+    val out = IntArray(64)
+    for (p in px) {
+        val r = (p shr 16) and 255
+        val g = (p shr 8) and 255
+        val b = p and 255
+        val v = when (channel) { 1 -> r; 2 -> g; 3 -> b; else -> (r * 54 + g * 183 + b * 19) shr 8 }
+        out[v / 4]++
+    }
+    return out
 }
 
 @Composable
@@ -377,20 +505,14 @@ fun RetouchPanel(ui: EditorUi, st: EditState, onApply: (EditState) -> Unit, onLi
         if (ui.retouchTab == 1 && sel != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip(tr("Delete point", "Borrar punto"), false) { onApply(st.copy(locals = st.locals.filter { it.id != sel.id })); ui.local = null }
             Chip(tr("Done", "Listo"), true) { ui.local = null }
-        } else Chips(listOf(tr("Remove blemish", "Quitar manchas"), tr("Adjust an area", "Ajustar una zona")), ui.retouchTab) { ui.retouchTab = it }
+        } else Chips(listOf(tr("Erase objects", "Borrar objetos"), tr("Adjust an area", "Ajustar una zona")), ui.retouchTab) { ui.retouchTab = it }
         if (ui.retouchTab == 0) {
-            Note(tr("Works best on small things over even backgrounds: pimples, dust, a wire.", "Va mejor con cosas pequeñas sobre fondos parejos: granitos, polvo, un cable."))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                SPOT_SIZES.forEachIndexed { i, dot ->
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape)
-                            .background(if (ui.spotSize == i) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
-                            .clickable { ui.spotSize = i },
-                        contentAlignment = Alignment.Center
-                    ) { Box(Modifier.size((dot * 1.5f).dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)) }
-                }
+            Note(tr("Paint it and it disappears. Works offline.", "Píntalo y desaparece. Funciona sin internet."))
+            BrushSizes(ui.spotSize) { ui.spotSize = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(tr("Bring back the last one", "Devolver lo último"), false, st.erases.isNotEmpty()) { onApply(st.copy(erases = st.erases.dropLast(1))) }
+                Chip(tr("Bring back all", "Devolver todo"), false, st.erases.isNotEmpty()) { onApply(st.copy(erases = emptyList())) }
             }
-            Chip(tr("Undo all fixes", "Quitar correcciones"), false, st.spots.isNotEmpty()) { onApply(st.copy(spots = emptyList())) }
         } else {
             fun change(next: (Local) -> Local) = st.copy(locals = st.locals.map { if (it.id == sel?.id) next(it) else it })
             fun fade(kind: Int) {
@@ -450,23 +572,30 @@ fun DrawPanel(ui: EditorUi, hasStrokes: Boolean, onMode: (Int) -> Unit, onClear:
     val tools = listOf(
         Triple(INK_PEN, tr("Pen", "Lápiz"), Icons.Default.Edit),
         Triple(INK_MARKER, tr("Marker", "Resaltar"), Icons.Default.BorderColor),
+        Triple(INK_PIXEL, tr("Pixelate", "Pixelar"), Icons.Default.BlurOn),
         Triple(INK_ARROW, tr("Arrow", "Flecha"), Icons.Default.NorthEast),
         Triple(INK_LINE, tr("Line", "Línea"), Icons.Default.HorizontalRule),
         Triple(INK_RECT, tr("Box", "Cuadro"), Icons.Default.CropSquare),
         Triple(INK_OVAL, tr("Circle", "Círculo"), Icons.Default.RadioButtonUnchecked),
-        Triple(INK_PIXEL, tr("Pixelate", "Pixelar"), Icons.Default.BlurOn),
         Triple(-1, tr("Eraser", "Borrador"), Icons.Default.AutoFixNormal)
     )
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(tools) { (id, name, icon) ->
                 Square(name, ui.brushMode == id, Modifier.width(64.dp), { onMode(id) }) { Icon(icon, null, Modifier.size(28.dp), tint = it) }
             }
         }
         when (ui.brushMode) {
-            INK_PIXEL -> Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) { Note(tr("Paint over faces or data to hide them.", "Pinta sobre caras o datos para taparlos.")) }
-            -1 -> Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) { Note(tr("Touch a drawing to erase it.", "Toca un dibujo para borrarlo.")) }
-            else -> ColorRow(ui.brushColor, Modifier.height(36.dp)) { ui.brushColor = it }
+            INK_PIXEL -> {
+                Chips(listOf(tr("Fine", "Fino"), tr("Medium", "Medio"), tr("Big", "Grande"), tr("Blur", "Borroso"), tr("Honeycomb", "Panal"), tr("Black", "Negro")), ui.pixStyle) { ui.pixStyle = it }
+                Box(Modifier.height(32.dp), contentAlignment = Alignment.Center) { Note(tr("Paint over faces or data to hide them.", "Pinta sobre caras o datos para taparlos.")) }
+            }
+            -1 -> Box(Modifier.height(72.dp), contentAlignment = Alignment.Center) { Note(tr("Touch a drawing to erase it.", "Toca un dibujo para borrarlo.")) }
+            INK_MARKER -> Box(Modifier.height(72.dp), contentAlignment = Alignment.Center) { ColorRow(ui.brushColor) { ui.brushColor = it } }
+            else -> {
+                ColorRow(ui.brushColor, Modifier.height(36.dp)) { ui.brushColor = it }
+                Chips(listOf(tr("Solid", "Sólido"), tr("Outlined", "Con borde"), tr("Dashed", "Punteado")), ui.lineStyle) { ui.lineStyle = it }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(0.005f to 6, 0.012f to 11, 0.022f to 17, 0.036f to 25).forEach { (w, dot) ->
@@ -478,6 +607,68 @@ fun DrawPanel(ui: EditorUi, hasStrokes: Boolean, onMode: (Int) -> Unit, onClear:
                 ) { Box(Modifier.size(dot.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)) }
             }
             Chip(tr("Erase all", "Borrar todo"), false, hasStrokes, onClear)
+        }
+    }
+}
+
+/** Los tres tamaños del pincel de borrar. */
+@Composable
+private fun BrushSizes(chosen: Int, onPick: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        SPOT_SIZES.forEachIndexed { i, dot ->
+            Box(
+                Modifier.size(44.dp).clip(CircleShape)
+                    .background(if (chosen == i) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+                    .clickable { onPick(i) },
+                contentAlignment = Alignment.Center
+            ) { Box(Modifier.size((dot * 1.2f).dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- fondo
+
+@Composable
+fun BackgroundPanel(ui: EditorUi, st: EditState, onApply: (EditState) -> Unit, onPickPhoto: () -> Unit) {
+    val cut = st.cutout
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (cut == null) {
+            Button(onClick = { onApply(st.copy(cutout = Cutout())) }, contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp)) {
+                Icon(Icons.Default.ContentCut, null)
+                Spacer(Modifier.width(10.dp))
+                Text(tr("Remove background", "Quitar fondo"), fontSize = 16.sp)
+            }
+            Note(tr("Cuts out the person or main object. Everything happens on your phone, without internet.", "Recorta a la persona u objeto principal. Todo pasa en tu teléfono, sin internet."))
+        } else {
+            Chips(listOf(tr("Transparent", "Sin fondo"), tr("Color", "Color"), tr("Blurred", "Desenfocado"), tr("Photo", "Otra foto")), cut.back) { kind ->
+                ui.fix = 0
+                if (kind == BACK_PHOTO && (cut.photo.isEmpty() || cut.back == BACK_PHOTO)) onPickPhoto()
+                else onApply(st.copy(cutout = cut.copy(back = kind)))
+            }
+            when (cut.back) {
+                BACK_COLOR -> ColorRow(cut.color, Modifier.height(36.dp)) { onApply(st.copy(cutout = cut.copy(color = it))) }
+                BACK_CLEAR -> Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) { Note(tr("It is saved as PNG with a transparent background.", "Se guarda como PNG con fondo transparente.")) }
+                BACK_PHOTO -> Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) { Note(tr("Tap \"Photo\" again to pick another.", "Toca \"Otra foto\" de nuevo para cambiarla.")) }
+                else -> Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) { Note(tr("The same background, out of focus.", "El mismo fondo, fuera de foco.")) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Chip(tr("Remove more", "Quitar más"), ui.fix == 1) { ui.fix = if (ui.fix == 1) 0 else 1 }
+                Chip(tr("Restore", "Recuperar"), ui.fix == 2) { ui.fix = if (ui.fix == 2) 0 else 2 }
+                if (ui.fix != 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                    SPOT_SIZES.forEachIndexed { i, dot ->
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape)
+                                .background(if (ui.fixSize == i) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+                                .clickable { ui.fixSize = i },
+                            contentAlignment = Alignment.Center
+                        ) { Box(Modifier.size((dot * 0.8f).dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)) }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (cut.fixes.isNotEmpty()) Chip(tr("Undo my touch-ups", "Quitar mis retoques"), false) { onApply(st.copy(cutout = cut.copy(fixes = emptyList()))) }
+                Chip(tr("Bring the background back", "Devolver el fondo"), false) { ui.fix = 0; onApply(st.copy(cutout = null)) }
+            }
         }
     }
 }

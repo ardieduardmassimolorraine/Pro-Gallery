@@ -19,9 +19,7 @@ private val DATA_LABELS = mapOf(
     "Sombras" to "Shadows", "Desvanecer" to "Fade", "Viñeta" to "Vignette", "Grano" to "Grain",
     "Nitidez" to "Sharpness",
     // filtros
-    "Vívido" to "Vivid", "Retrato" to "Portrait", "Dorado" to "Golden", "Cine" to "Cinema", "Película" to "Film",
-    "Mate" to "Matte", "Atardecer" to "Sunset", "Bosque" to "Forest", "Frío" to "Cool", "Noche" to "Night",
-    "B&N" to "B&W", "Plata" to "Silver",
+    "Vívido" to "Vivid", "Cristal" to "Crisp", "Retrato" to "Portrait", "Porcelana" to "Porcelain", "Bronce" to "Tan", "Melocotón" to "Peach", "Cine" to "Cinema", "Estreno" to "Blockbuster", "Neón" to "Neon", "Esmeralda" to "Emerald", "Desierto" to "Desert", "Dorado" to "Golden", "Instantánea" to "Instant", "Años 90" to "90s", "Mate" to "Matte", "Atardecer" to "Sunset", "Hora azul" to "Blue hour", "Otoño" to "Autumn", "Invierno" to "Winter", "B&N" to "B&W", "Plata" to "Silver", "Carbón" to "Charcoal",
     // marcos
     "Sin marco" to "No frame", "Desenfoque" to "Blur", "Blanco" to "White", "Negro" to "Black",
     "Sombra" to "Shadow", "Galería" to "Gallery", "Crema" to "Cream", "Degradado" to "Gradient",
@@ -29,7 +27,8 @@ private val DATA_LABELS = mapOf(
     "Redondeado" to "Rounded", "Línea" to "Line", "Rollo" to "Film strip", "Pantalla de cine" to "Cinema bars",
     // estilos de letra
     "Simple" to "Clean", "Fuerte" to "Strong", "Elegante" to "Elegant", "A mano" to "Script",
-    "Máquina" to "Typewriter", "Póster" to "Poster"
+    "Máquina" to "Typewriter", "Póster" to "Poster", "Impacto" to "Impact", "Moderna" to "Modern", "Revista" to "Magazine", "Cómic" to "Comic",
+    "Caligrafía" to "Calligraphy", "Bloque" to "Block"
 )
 
 /** Nombres guardados como datos en el editor (en español): se muestran en el idioma elegido. */

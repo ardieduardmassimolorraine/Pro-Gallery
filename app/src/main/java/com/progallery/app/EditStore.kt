@@ -77,7 +77,7 @@ object EditStore {
             }
         })
         o.put("strokes", JSONArray().apply {
-            s.strokes.forEach { k -> put(JSONObject().put("color", k.color).put("width", k.width.toDouble()).put("mode", k.mode).put("pts", array(k.pts))) }
+            s.strokes.forEach { k -> put(JSONObject().put("color", k.color).put("width", k.width.toDouble()).put("mode", k.mode).put("style", k.style).put("pts", array(k.pts))) }
         })
         o.put("locals", JSONArray().apply {
             s.locals.forEach { l ->
@@ -88,7 +88,12 @@ object EditStore {
                 )
             }
         })
-        o.put("spots", JSONArray().apply { s.spots.forEach { put(JSONObject().put("x", it.x.toDouble()).put("y", it.y.toDouble()).put("r", it.r.toDouble())) } })
+        o.put("erases", JSONArray().apply { s.erases.forEach { put(JSONObject().put("r", it.r.toDouble()).put("pts", array(it.pts))) } })
+        s.cutout?.let { c ->
+            o.put("cutout", JSONObject().put("back", c.back).put("color", c.color).put("photo", c.photo).put("fixes", JSONArray().apply {
+                c.fixes.forEach { put(JSONObject().put("r", it.r.toDouble()).put("keep", it.keep).put("pts", array(it.pts))) }
+            }))
+        }
         return o
     }
 
@@ -96,7 +101,7 @@ object EditStore {
         val crop = floats(o.optJSONArray("crop"))
         val filterName = o.optString("filterName", "Original")
         val base = EditState(
-            filter = Filters.all.indexOfFirst { it.name == filterName }.coerceAtLeast(0),
+            filter = Filters.indexOf(filterName),
             filterAmt = o.f("filterAmt", 1f),
             wb = floats(o.optJSONArray("wb")), curveAll = floats(o.optJSONArray("curve")), curveR = floats(o.optJSONArray("curveR")),
             curveG = floats(o.optJSONArray("curveG")), curveB = floats(o.optJSONArray("curveB")), hsl = floats(o.optJSONArray("hsl")),
@@ -107,11 +112,14 @@ object EditStore {
             texts = o.items("texts") {
                 TextItem(it.optLong("id"), it.optString("text"), it.f("x"), it.f("y"), it.f("size"), it.optInt("color"), it.optInt("style"), it.optInt("back"), it.f("rot"))
             },
-            strokes = o.items("strokes") { InkStroke(it.optInt("color"), it.f("width"), floats(it.optJSONArray("pts")), it.optInt("mode")) },
+            strokes = o.items("strokes") { InkStroke(it.optInt("color"), it.f("width"), floats(it.optJSONArray("pts")), it.optInt("mode"), it.optInt("style")) },
             locals = o.items("locals") {
                 Local(it.optLong("id"), it.optInt("kind"), it.f("x"), it.f("y"), it.f("size"), it.f("brightness"), it.f("contrast"), it.f("saturation"), it.f("warmth"))
             },
-            spots = o.items("spots") { Spot(it.f("x"), it.f("y"), it.f("r")) }
+            erases = o.items("erases") { Erase(floats(it.optJSONArray("pts")), it.f("r")) },
+            cutout = o.optJSONObject("cutout")?.let { c ->
+                Cutout(c.optInt("back"), c.optInt("color", -1), c.optString("photo"), c.items("fixes") { Fix(floats(it.optJSONArray("pts")), it.f("r"), it.optBoolean("keep")) })
+            }
         )
         return NUMBERS.fold(base) { acc, (name, _, set) -> set(acc, o.f(name)) }
     }

@@ -22,12 +22,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.9 }
       - name: Compilar
-        run: gradle lintDebug assembleRelease --no-daemon 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+        run: gradle lintDebug assembleRelease -PconEmulador --no-daemon 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
         shell: bash
       - name: Usar la versión anterior publicada (comparación)
         if: matrix.apk == 'prev'
         run: |
-          curl -sfLo old.apk https://github.com/${{ github.repository }}/releases/download/build-13/ProGallery-v11.apk
+          curl -sfLo old.apk https://github.com/${{ github.repository }}/releases/download/build-14/ProGallery-v12.apk
           echo "APK=old.apk" >> "$GITHUB_ENV"
       - name: Preparar emulador
         run: |

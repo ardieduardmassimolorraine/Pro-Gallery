@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,10 +45,15 @@ const val TOOL_RETOUCH = 3
 const val TOOL_TEXT = 4
 const val TOOL_DRAW = 5
 const val TOOL_FRAME = 6
+const val TOOL_BACKGROUND = 7
+
+/** lado mayor de la foto con la que se trabaja en pantalla; la copia se guarda a tamaño completo */
+private const val PREVIEW = 1280
 
 /** Lo que el editor tiene entre manos además de la foto: qué herramienta, qué pincel, qué zona. */
 class EditorUi {
     var tool by mutableIntStateOf(TOOL_FILTERS)
+    /** familia de filtros elegida; Filters.groups.size = Mis filtros */
     var filtersTab by mutableIntStateOf(0)
     var group by mutableIntStateOf(GROUP_LIGHT)
     val chosen = mutableStateListOf(0, 0, 0)
@@ -57,6 +64,13 @@ class EditorUi {
     var cropTab by mutableIntStateOf(0)
     var retouchTab by mutableIntStateOf(0)
     var spotSize by mutableIntStateOf(1)
+    var pixStyle by mutableIntStateOf(PIX_MEDIUM)
+    var lineStyle by mutableIntStateOf(LINE_SOLID)
+    /** retoque del fondo: 0 nada, 1 quitar más, 2 recuperar */
+    var fix by mutableIntStateOf(0)
+    var fixSize by mutableIntStateOf(1)
+    /** trabajo largo en marcha ("Borrando…"), o null */
+    var working by mutableStateOf<String?>(null)
     var local by mutableStateOf<Long?>(null)
     var localPart by mutableIntStateOf(0)
     var text by mutableStateOf<Long?>(null)
@@ -96,7 +110,8 @@ private fun stepName(a: EditState, b: EditState): String {
         a.flip != b.flip -> tr("Flip", "Voltear")
         a.straighten != b.straighten -> tr("Straighten", "Enderezar")
         a.persV != b.persV || a.persH != b.persH -> tr("Perspective", "Perspectiva")
-        a.spots != b.spots -> tr("Blemish removed", "Mancha quitada")
+        a.erases != b.erases -> tr("Object erased", "Objeto borrado")
+        a.cutout != b.cutout -> tr("Background", "Fondo")
         a.locals != b.locals -> tr("Area adjustment", "Ajuste por zona")
         a.curveAll != b.curveAll || a.curveR != b.curveR || a.curveG != b.curveG || a.curveB != b.curveB -> tr("Curves", "Curvas")
         a.hsl != b.hsl -> tr("Color mix", "Mezcla de color")
@@ -108,20 +123,100 @@ private fun stepName(a: EditState, b: EditState): String {
     }
 }
 
-/** Lo que obliga a preparar de nuevo las imágenes, separado por etapas para rehacer lo mínimo. */
+/** Lo que obliga a preparar de nuevo las imágenes. */
 private data class Work(
-    val spots: List<Spot>, val shape: EditState, val detail: EditState, val color: EditState,
-    val filter: Int, val soft: Boolean, val mosaic: Boolean
+    val erases: List<Erase>, val shape: EditState, val light: EditState, val cutout: Cutout?,
+    val soft: Boolean, val mosaics: Set<Int>
 )
 
 private fun shapeOf(s: EditState) = EditState(rot = s.rot, flip = s.flip, straighten = s.straighten, persV = s.persV, persH = s.persH, crop = s.crop)
-private fun detailOf(s: EditState) = EditState(clarity = s.clarity, structure = s.structure, sharpen = s.sharpen, denoise = s.denoise)
-private fun colorOf(s: EditState) = EditState(
-    exposure = s.exposure, brightness = s.brightness, contrast = s.contrast, highlights = s.highlights, shadows = s.shadows,
-    whites = s.whites, blacks = s.blacks, fade = s.fade, warmth = s.warmth, tint = s.tint, saturation = s.saturation,
-    vibrance = s.vibrance, wb = s.wb, curveAll = s.curveAll, curveR = s.curveR, curveG = s.curveG, curveB = s.curveB,
-    hsl = s.hsl, locals = s.locals
+
+/** todo lo que se revela en la tarjeta gráfica: luz, color, detalle y filtro */
+private fun lightOf(s: EditState) = s.copy(
+    rot = 0, flip = false, straighten = 0f, crop = CropRect(), cropRatio = 0, texts = emptyList(), strokes = emptyList(),
+    frame = 0, frameSize = 1f, caption = "", persV = 0f, persH = 0f, erases = emptyList(), cutout = null
 )
+
+/**
+ * Prepara las imágenes de la vista previa, rehaciendo solo lo que cambió: objetos borrados → giro y recorte →
+ * luz y color (tarjeta gráfica) → fondo quitado. Guarda lo anterior para que deshacer sea inmediato.
+ */
+private class Preview(val source: Bitmap) {
+    private val erased = LinkedHashMap<List<Erase>, Bitmap>()
+    private var shapeKey: Any? = null
+    private var shaped = source
+    private var lightKey: Any? = null
+    private var photo = source
+    // tres imágenes que se turnan: así nunca se escribe sobre la que se está viendo
+    private val ring = arrayOfNulls<Bitmap>(3)
+    private var turn = 0
+    private var subjectOf: Bitmap? = null
+    private var subject: Bitmap? = null
+    private var maskKey: Any? = null
+    private var mask: Bitmap? = null
+    private var cutKey: Any? = null
+    private var cut: Bitmap? = null
+    private var softOf: Any? = null
+    private var soft: Bitmap? = null
+    private var mosaicOf: Any? = null
+    private val mosaics = HashMap<Int, Bitmap>()
+    private var backKey: Any? = null
+    private var back: Bitmap? = null
+
+    /** la foto con la geometría puesta pero sin luz ni color: de ahí se toma el blanco */
+    val plain get() = shaped
+    /** la foto revelada con su fondo, para ver qué se puede recuperar */
+    val whole get() = photo
+
+    fun erasedReady(list: List<Erase>) = list.isEmpty() || erased.containsKey(list)
+    fun base(list: List<Erase>): Bitmap {
+        if (list.isEmpty()) return source
+        erased[list]?.let { return it }
+        val result = Ai.erase(base(list.dropLast(1)), listOf(list.last()))
+        erased[list] = result
+        // no se guardan todas: con unas cuantas para deshacer basta
+        while (erased.size > 5) erased.remove(erased.keys.first())
+        return result
+    }
+
+    fun needsSubject(w: Work) = w.cutout != null && subjectOf !== (if (erasedReady(w.erases)) base(w.erases) else null)
+
+    fun build(w: Work): Layers {
+        val base = base(w.erases)
+        val sk: Any = listOf(System.identityHashCode(base), w.shape)
+        if (sk != shapeKey) { shaped = Engine.shape(base, w.shape); shapeKey = sk; lightKey = null }
+        val lk: Any = listOf(sk, w.light)
+        if (lk != lightKey) {
+            turn = (turn + 1) % ring.size
+            val out = Gpu.develop(shaped, w.light, ring[turn])
+            if (out !== shaped) ring[turn] = out
+            photo = out
+            lightKey = lk
+        }
+        var front = photo
+        val cutout = w.cutout
+        if (cutout != null) {
+            if (subjectOf !== base) { subject = Ai.subject(base); subjectOf = base; maskKey = null }
+            val mk: Any = listOf(System.identityHashCode(subject), cutout.fixes, sk)
+            if (mk != maskKey) { mask = Pipeline.shapeMask(Pipeline.fixedMask(subject!!, cutout.fixes), base.width, base.height, w.shape); maskKey = mk }
+            val ck: Any = listOf(lk, mk)
+            if (ck != cutKey) { cut = Pipeline.cut(photo, mask!!); cutKey = ck }
+            front = cut!!
+        }
+        if (mosaicOf != lk) { mosaics.clear(); mosaicOf = lk }
+        for (style in w.mosaics) mosaics.getOrPut(style) { Pipeline.mosaic(photo, style) }
+        if (w.soft && softOf != lk) { soft = Pipeline.soft(photo); softOf = lk }
+        when (cutout?.back) {
+            BACK_BLUR -> { val k: Any = lk; if (k != backKey) { back = Pipeline.blurred(photo); backKey = k } }
+            BACK_PHOTO -> { val k: Any = cutout.photo; if (k != backKey) { back = Pipeline.backPicture(cutout.photo); backKey = k } }
+            else -> { back = null; backKey = null }
+        }
+        return Layers(
+            front, HashMap(mosaics), if (w.soft) soft else null, back,
+            if (cutout?.back == BACK_COLOR) cutout.color else 0
+        )
+    }
+}
 
 @Composable
 fun EditorScreen(vm: GalleryVM, m: Media) {
@@ -135,7 +230,7 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
     var thumbs by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var layers by remember { mutableStateOf<Layers?>(null) }
     var plain by remember { mutableStateOf<Bitmap?>(null) } // antes del color: para tomar el blanco
-    var busy by remember { mutableStateOf(false) }
+    var whole by remember { mutableStateOf<Bitmap?>(null) } // con fondo, para el retoque del recorte
     var st by remember { mutableStateOf(EditState()) }
     val history = remember { History() }
     val ui = remember { EditorUi() }
@@ -163,13 +258,15 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
     }
     fun doRedo() { if (history.at < history.steps.lastIndex) jump(history.at + 1) }
 
+    DisposableEffect(Unit) { onDispose { Thread { Ai.release() }.start() } }
+
     LaunchedEffect(Unit) {
         earlier = withContext(Dispatchers.IO) { EditStore.recall(ctx, m.path) }
         mine = withContext(Dispatchers.IO) { EditStore.filters(ctx) }
     }
 
     LaunchedEffect(path) {
-        val b = withContext(Dispatchers.IO) { try { Repo.loadBitmap(path, 1440) } catch (e: Throwable) { null } }
+        val b = withContext(Dispatchers.IO) { try { Repo.loadBitmap(path, PREVIEW) } catch (e: Throwable) { null } }
         if (b == null) {
             vm.toast = tr("Could not open the image for editing", "No se pudo abrir la imagen para editar")
             vm.pop()
@@ -184,47 +281,29 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
     // las imágenes se preparan en segundo plano; mientras tanto se sigue viendo la anterior
     LaunchedEffect(src) {
         val s = src ?: return@LaunchedEffect
-        var k1: Any? = null
-        var healed: Bitmap = s
-        var k2: Any? = null
-        var shaped: Bitmap = s
-        var k3: Any? = null
-        var detailed: Bitmap = s
-        var k4: Any? = null
-        var photo: Bitmap = s
-        var k5: Any? = null
-        var look: Bitmap? = null
-        var soft: Bitmap? = null
-        var mosaic: Bitmap? = null
+        val preview = Preview(s)
         snapshotFlow {
             val shape = shapeOf(st).let { if (ui.tool == TOOL_CROP && ui.cropTab == 0) it.copy(crop = CropRect()) else it }
-            Work(
-                st.spots, shape, detailOf(st), colorOf(st), st.filter, Pipeline.needsSoft(st.frame),
-                st.strokes.any { it.mode == INK_PIXEL } || (ui.tool == TOOL_DRAW && ui.brushMode == INK_PIXEL)
-            )
+            val pixel = if (ui.tool == TOOL_DRAW && ui.brushMode == INK_PIXEL && ui.pixStyle != PIX_BLACK) setOf(ui.pixStyle) else emptySet()
+            Work(st.erases, shape, lightOf(st), st.cutout, Pipeline.needsSoft(st.frame), Pipeline.mosaicStyles(st) + pixel)
         }.conflate().collect { w ->
-            busy = true
+            // solo lo que tarda (la inteligencia) avisa; la luz y el color se ven al momento
+            ui.working = when {
+                !preview.erasedReady(w.erases) -> tr("Erasing…", "Borrando…")
+                preview.needsSubject(w) -> tr("Finding the subject…", "Buscando la persona u objeto…")
+                else -> null
+            }
             try {
-                layers = withContext(Dispatchers.Default) {
-                    val n1: Any = w.spots
-                    if (n1 != k1) { healed = Engine.heal(s, w.spots); k1 = n1 }
-                    val n2: Any = listOf(n1, w.shape)
-                    if (n2 != k2) { shaped = Engine.shape(healed, w.shape); k2 = n2 }
-                    val n3: Any = listOf(n2, w.detail)
-                    if (n3 != k3) { detailed = Engine.detail(shaped, w.detail); k3 = n3 }
-                    val n4: Any = listOf(n3, w.color)
-                    if (n4 != k4) { photo = Engine.color(detailed, w.color); k4 = n4; soft = null; mosaic = null }
-                    val n5: Any = listOf(n4, w.filter)
-                    if (n5 != k5) { look = Pipeline.look(photo, w.filter); k5 = n5 }
-                    if (w.soft && soft == null) soft = Pipeline.soft(photo)
-                    if (w.mosaic && mosaic == null) mosaic = Pipeline.mosaic(photo)
-                    Layers(photo, look, if (w.mosaic) mosaic else null, if (w.soft) soft else null)
-                }
-                plain = detailed
+                layers = withContext(Dispatchers.Default) { preview.build(w) }
+                plain = preview.plain
+                whole = preview.whole
             } catch (e: OutOfMemoryError) {
                 vm.toast = tr("Not enough memory for that", "No alcanzó la memoria para eso")
+            } catch (e: Exception) {
+                android.util.Log.e("ProGallery", "preview", e)
+                vm.toast = tr("That could not be done on this photo", "No se pudo hacer eso en esta foto")
             }
-            busy = false
+            ui.working = null
         }
     }
 
@@ -273,7 +352,7 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                     },
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.Default.Compare, tr("Hold to see the original", "Mantén para ver el original")) }
-                TopIcon(Icons.Default.AutoFixHigh, tr("Auto enhance", "Mejorar sola"), src != null) {
+                TopIcon(Icons.Default.AutoAwesome, tr("Auto enhance", "Mejorar sola"), src != null) {
                     src?.let { apply(Pipeline.auto(it, st)); vm.toast = tr("Enhanced", "Foto mejorada") }
                 }
                 Button(
@@ -288,9 +367,9 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                 val original = src
                 if (shown != null && original != null) {
                     Stage(
-                        layers = if (showOriginal) Layers(original, null, null, null) else shown,
+                        layers = if (showOriginal) Layers(original, emptyMap(), null) else shown,
                         st = if (showOriginal) EditState() else st,
-                        ui = ui, plain = plain, original = original, comparing = showOriginal,
+                        ui = ui, plain = plain, whole = whole, original = original, comparing = showOriginal,
                         onLive = { st = it }, onCommit = { commit() }, onType = { typing = it }
                     )
                 } else CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -312,11 +391,25 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                         }
                     )
                 }
-                if (busy && shown != null) CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(10.dp).size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                ui.working?.let { text ->
+                    Row(
+                        Modifier.align(Alignment.Center).clip(CircleShape).background(Color(0xE0101014)).padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                        Text(text, Modifier.padding(start = 12.dp), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
                 if (saving) Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
 
-            Box(Modifier.fillMaxWidth().height(204.dp), contentAlignment = Alignment.Center) {
+            val panel = when {
+                ui.curvesOpen -> 318
+                ui.tool == TOOL_FILTERS -> 216
+                ui.tool == TOOL_DRAW -> 230
+                else -> 204
+            }
+            Box(Modifier.fillMaxWidth().height(panel.dp), contentAlignment = Alignment.Center) {
                 when (ui.tool) {
                     TOOL_FILTERS -> FilterPanel(
                         ui, st, thumbs, thumb, mine,
@@ -334,6 +427,7 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                     TOOL_ADJUST -> AdjustPanel(
                         ui, st, layers?.photo, onApply = { apply(it) }, onLive = { st = it }, onCommit = { commit() }
                     )
+                    TOOL_BACKGROUND -> BackgroundPanel(ui, st, onApply = { apply(it) }, onPickPhoto = { sheet = "background" })
                     TOOL_CROP -> CropPanel(ui, st, layers?.photo, onApply = { apply(it) }, onLive = { st = it }, onCommit = { commit() })
                     TOOL_RETOUCH -> RetouchPanel(ui, st, onApply = { apply(it) }, onLive = { st = it }, onCommit = { commit() })
                     TOOL_TEXT -> TextPanel(
@@ -351,34 +445,42 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                 }
             }
 
-            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
-                val tabs = listOf(
-                    Triple(tr("Filters", "Filtros"), Icons.Default.AutoAwesome, TOOL_FILTERS),
-                    Triple(tr("Adjust", "Ajustes"), Icons.Default.Tune, TOOL_ADJUST),
-                    Triple(tr("Crop", "Recorte"), Icons.Default.Crop, TOOL_CROP),
-                    Triple(tr("Retouch", "Retocar"), Icons.Default.Healing, TOOL_RETOUCH),
-                    Triple(tr("Text", "Texto"), Icons.Default.TextFields, TOOL_TEXT),
-                    Triple(tr("Draw", "Dibujo"), Icons.Default.Brush, TOOL_DRAW),
-                    Triple(tr("Frame", "Marco"), Icons.Default.FilterFrames, TOOL_FRAME),
-                    Triple(tr("Join", "Unir"), Icons.Default.AutoAwesomeMosaic, -1)
-                )
-                tabs.forEach { (name, icon, id) ->
-                    val on = ui.tool == id
-                    val color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                            .clickable {
-                                ui.picking = false
-                                if (id >= 0) ui.tool = id else sheet = "join"
-                            }
-                            .padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            Modifier.clip(CircleShape).background(if (on) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
-                                .padding(horizontal = 7.dp, vertical = 3.dp)
-                        ) { Icon(icon, null, Modifier.size(24.dp), tint = color) }
-                        Text(name, fontSize = 10.sp, color = color, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+            val tabs = listOf(
+                Triple(tr("Filters", "Filtros"), Icons.Default.AutoAwesome, TOOL_FILTERS),
+                Triple(tr("Adjust", "Ajustes"), Icons.Default.Tune, TOOL_ADJUST),
+                Triple(tr("Crop", "Recorte"), Icons.Default.Crop, TOOL_CROP),
+                Triple(tr("Erase", "Borrar"), Icons.Default.AutoFixHigh, TOOL_RETOUCH),
+                Triple(tr("Cut out", "Fondo"), Icons.Default.Wallpaper, TOOL_BACKGROUND),
+                Triple(tr("Text", "Texto"), Icons.Default.TextFields, TOOL_TEXT),
+                Triple(tr("Draw", "Dibujo"), Icons.Default.Brush, TOOL_DRAW),
+                Triple(tr("Frame", "Marco"), Icons.Default.FilterFrames, TOOL_FRAME),
+                Triple(tr("Join", "Unir"), Icons.Default.AutoAwesomeMosaic, -1)
+            )
+            val tabRow = rememberLazyListState()
+            // se deja ver parte del siguiente: así se entiende que la barra se desliza
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val each = maxWidth / 6.4f
+                LazyRow(state = tabRow, contentPadding = PaddingValues(horizontal = 2.dp)) {
+                    items(tabs.size) { i ->
+                        val (name, icon, id) = tabs[i]
+                        val on = ui.tool == id
+                        val color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        Column(
+                            Modifier.width(each).clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    ui.picking = false
+                                    ui.fix = 0
+                                    if (id >= 0) ui.tool = id else sheet = "join"
+                                }
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                Modifier.clip(CircleShape).background(if (on) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                            ) { Icon(icon, null, Modifier.size(24.dp), tint = color) }
+                            Text(name, fontSize = 11.sp, color = color, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                        }
                     }
                 }
             }
@@ -397,6 +499,14 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
             }
         }
 
+        if (sheet == "background") PhotoPicker(
+            vm, emptyList(), 1, min = 1, action = tr("Use", "Usar"),
+            onClose = { sheet = "" },
+            onDone = { picked ->
+                sheet = ""
+                picked.firstOrNull()?.let { apply(st.copy(cutout = (st.cutout ?: Cutout()).copy(back = BACK_PHOTO, photo = it.path))) }
+            }
+        )
         if (sheet == "join") PhotoPicker(
             vm, listOf(m), COLLAGE_MAX, min = 2, action = tr("Join", "Unir"),
             onClose = { sheet = "" },

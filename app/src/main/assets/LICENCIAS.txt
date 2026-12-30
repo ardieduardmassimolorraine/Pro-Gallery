@@ -1,0 +1,8 @@
+Modelos y letras incluidos en Pro Gallery
+
+migan.onnx    MI-GAN (Picsart AI Research), licencia MIT. https://github.com/Picsart-AI-Research/MI-GAN
+u2netp.onnx   U^2-Net (Xuebin Qin y otros), licencia Apache 2.0. https://github.com/xuebinqin/U-2-Net
+ONNX Runtime  (Microsoft), licencia MIT.
+
+fonts/anton.ttf, poppins.ttf, lora.ttf, comic.ttf, archivo.ttf   SIL Open Font License 1.1
+fonts/chorus.otf   TeX Gyre Chorus, GUST Font License

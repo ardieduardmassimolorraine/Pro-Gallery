@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -30,6 +29,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -204,10 +205,6 @@ fun TextComposer(item: TextItem, onCancel: () -> Unit, onDone: (TextItem) -> Uni
     var t by remember { mutableStateOf(item) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    val color = Color(t.color)
-    val dark = android.graphics.Color.luminance(t.color) < 0.45f
-    val ink = if (t.back == 1) (if (dark) Color.White else Color(0xFF121216)) else color
-
     Column(
         Modifier.fillMaxSize().background(Color(0xE6121216)).statusBarsPadding().navigationBarsPadding().imePadding()
     ) {
@@ -215,41 +212,42 @@ fun TextComposer(item: TextItem, onCancel: () -> Unit, onDone: (TextItem) -> Uni
             TextButton(onClick = onCancel) { Text(tr("Cancel", "Cancelar"), color = Color.White) }
             Spacer(Modifier.weight(1f))
             Box(
-                Modifier.clip(CircleShape).background(Color(0x26FFFFFF)).clickable { t = t.copy(back = (t.back + 1) % 3) }
+                Modifier.clip(CircleShape).background(Color(0x26FFFFFF)).clickable { t = t.copy(back = (t.back + 1) % TEXT_BACKS) }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
-            ) { Text(listOf(tr("No background", "Sin fondo"), tr("Label", "Etiqueta"), tr("Shade", "Sombra"))[t.back], color = Color.White, fontSize = 13.sp) }
+            ) { Text(listOf(tr("Plain", "Simple"), tr("Label", "Etiqueta"), tr("Shade", "Sombra"), tr("Outline", "Contorno"), tr("3D", "Relieve"))[t.back.coerceIn(0, TEXT_BACKS - 1)] + "  ⟳", color = Color.White, fontSize = 13.sp) }
             Spacer(Modifier.weight(1f))
             Button(onClick = { onDone(t) }) { Text(tr("Done", "Listo")) }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-            val style = TextStyle(
-                color = ink, fontSize = 34.sp, textAlign = TextAlign.Center,
-                fontFamily = when (t.style) { 2 -> FontFamily.Serif; 3 -> FontFamily.Cursive; 4 -> FontFamily.Monospace; else -> FontFamily.SansSerif },
-                fontWeight = if (t.style == 0) FontWeight.Normal else if (t.style == 1) FontWeight.Black else FontWeight.Bold
-            )
-            BasicTextField(
-                value = t.text, onValueChange = { t = t.copy(text = it) },
-                textStyle = style, cursorBrush = SolidColor(Color.White),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                decorationBox = { field ->
-                    Box(contentAlignment = Alignment.Center) {
-                        if (t.text.isEmpty()) Text(tr("Type here", "Escribe aquí"), style = style.copy(color = Color(0x80FFFFFF)))
-                        Box(
-                            Modifier.clip(RoundedCornerShape(14.dp))
-                                .background(if (t.back == 1) color else if (t.back == 2) Color(0x99000000) else Color.Transparent)
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
-                        ) { field() }
-                    }
-                }
-            )
+        // así quedará en la foto
+        Canvas(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
+            val shown = t.copy(text = t.text.ifEmpty { tr("Your text", "Tu texto") }, x = 0.5f, y = 0.5f, rot = 0f, size = 0.12f)
+            val (w, h) = Pipeline.textBox(shown, size.width)
+            val fits = minOf(1f, size.width / w, size.height / h)
+            drawIntoCanvas { Pipeline.drawText(it.nativeCanvas, shown.copy(size = shown.size * fits), size.width, size.height) }
         }
+        BasicTextField(
+            value = t.text, onValueChange = { t = t.copy(text = it) },
+            textStyle = TextStyle(color = Color.White, fontSize = 17.sp, textAlign = TextAlign.Center),
+            cursorBrush = SolidColor(Color.White), maxLines = 4,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).focusRequester(focus),
+            decorationBox = { field ->
+                Box(
+                    Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x26FFFFFF)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (t.text.isEmpty()) Text(tr("Type here", "Escribe aquí"), color = Color(0x80FFFFFF), fontSize = 17.sp)
+                    field()
+                }
+            }
+        )
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(TEXT_STYLES.size) { i ->
                 val on = t.style == i
+                val face = remember(i) { FontFamily(TEXT_STYLES[i].face()) }
                 Box(
                     Modifier.clip(CircleShape).background(if (on) Color.White else Color(0x26FFFFFF))
                         .clickable { t = t.copy(style = i) }.padding(horizontal = 14.dp, vertical = 8.dp)
-                ) { Text(label(TEXT_STYLES[i].name), color = if (on) Color(0xFF121216) else Color.White, fontSize = 13.sp) }
+                ) { Text(label(TEXT_STYLES[i].name), color = if (on) Color(0xFF121216) else Color.White, fontSize = 15.sp, fontFamily = face) }
             }
         }
         ColorRow(t.color, Modifier.padding(vertical = 8.dp)) { t = t.copy(color = it) }
@@ -257,8 +255,8 @@ fun TextComposer(item: TextItem, onCancel: () -> Unit, onDone: (TextItem) -> Uni
 }
 
 /**
- * Regla para ajustar un valor: se desliza con el dedo, se "pega" al cero y vibra al pasar.
- * Tocar el número lo devuelve a cero.
+ * Deslizador de un valor: todo el ancho es todo el recorrido, se puede tocar donde uno quiera,
+ * se "pega" al cero y vibra al pasar por él. Tocar el nombre lo devuelve a cero.
  */
 @Composable
 fun Dial(
@@ -270,50 +268,53 @@ fun Dial(
     val change by rememberUpdatedState(onChange)
     val done by rememberUpdatedState(onDone)
     val accent = MaterialTheme.colorScheme.primary
-    val tick = MaterialTheme.colorScheme.outline
-    val zero = MaterialTheme.colorScheme.onSurface
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val mark = MaterialTheme.colorScheme.onSurfaceVariant
 
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             "$name  ${if (value.roundToInt() > 0 && min < 0) "+" else ""}${value.roundToInt()}$unit",
-            fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (value.roundToInt() != 0) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.clip(CircleShape).clickable { change(0f); done() }.padding(horizontal = 14.dp, vertical = 4.dp)
+            fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (value.roundToInt() != 0) accent else mark,
+            modifier = Modifier.clip(CircleShape).clickable { change(0f.coerceIn(min, max)); done() }.padding(horizontal = 14.dp, vertical = 2.dp)
         )
         Canvas(
-            Modifier.fillMaxWidth().height(42.dp).pointerInput(name) {
-                var raw = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { raw = now },
-                    onDragEnd = { done() },
-                    onDragCancel = { done() }
-                ) { ch, dx ->
-                    ch.consume()
-                    val unitPx = 9.dp.toPx() / step
-                    raw = (raw - dx / unitPx).coerceIn(min, max)
-                    val v = if (abs(raw) < step * 1.5f) 0f else raw.roundToInt().toFloat()
-                    if (v != now) {
-                        if (v == 0f) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        change(v)
+            Modifier.fillMaxWidth().height(40.dp).pointerInput(min, max) {
+                val side = 24.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    var last = now
+                    fun at(x: Float) {
+                        var v = min + ((x - side) / (size.width - side * 2)).coerceIn(0f, 1f) * (max - min)
+                        if (min < 0f && abs(v) < (max - min) * 0.025f) v = 0f
+                        v = v.roundToInt().toFloat()
+                        if (v != last) {
+                            if (v == 0f || (min < 0f && v * last < 0f)) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            last = v
+                            change(v)
+                        }
                     }
+                    down.consume()
+                    at(down.position.x)
+                    do {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.first()
+                        if (ch.positionChanged()) { at(ch.position.x); ch.consume() }
+                    } while (ev.changes.any { it.pressed })
+                    done()
                 }
             }
         ) {
-            val mid = size.width / 2f
-            val gap = 9.dp.toPx()
-            val first = (min / step).toInt()
-            val last = (max / step).toInt()
-            for (i in first..last) {
-                val x = mid + (i * step - value) / step * gap
-                if (x < 0f || x > size.width) continue
-                val fade = (1f - abs(x - mid) / mid).coerceIn(0.1f, 1f)
-                val big = i % 5 == 0
-                val h = if (i == 0) 24.dp.toPx() else if (big) 18.dp.toPx() else 10.dp.toPx()
-                drawLine(
-                    (if (i == 0) zero else tick).copy(alpha = fade),
-                    Offset(x, size.height / 2f - h / 2f), Offset(x, size.height / 2f + h / 2f), if (big) 2.dp.toPx() else 1.2.dp.toPx()
-                )
-            }
-            drawLine(accent, Offset(mid, 4.dp.toPx()), Offset(mid, size.height - 4.dp.toPx()), 3.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+            val side = 24.dp.toPx()
+            val w = size.width - side * 2
+            val y = size.height / 2f
+            fun x(v: Float) = side + (v - min) / (max - min) * w
+            val from = x(0f.coerceIn(min, max))
+            val to = x(value.coerceIn(min, max))
+            drawLine(track, Offset(side, y), Offset(side + w, y), 6.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(accent, Offset(from, y), Offset(to, y), 6.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+            if (min < 0f) drawLine(mark, Offset(from, y - 8.dp.toPx()), Offset(from, y + 8.dp.toPx()), 2.dp.toPx())
+            drawCircle(Color.White, 13.dp.toPx(), Offset(to, y))
+            drawCircle(accent, 9.dp.toPx(), Offset(to, y))
         }
     }
 }
