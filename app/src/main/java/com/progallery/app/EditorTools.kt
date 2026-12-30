@@ -113,22 +113,10 @@ fun TextLayer(
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val selected = stNow.texts.firstOrNull { it.id == selNow }
-                if (selected != null && (down.position - corner(selected, -1f, -1f)).getDistance() < handle * 1.7f) {
-                    // botón de borrar
-                    var clean = true
-                    do {
-                        val ev = awaitPointerEvent()
-                        if (ev.changes.size > 1 || (ev.changes.first().position - down.position).getDistance() > viewConfiguration.touchSlop * 2) clean = false
-                    } while (ev.changes.any { it.pressed })
-                    if (clean) {
-                        liveNow(stNow.copy(texts = stNow.texts.filter { it.id != selected.id }))
-                        select(null)
-                        done()
-                    }
-                    return@awaitEachGesture
-                }
-                val resizing = selected != null && (down.position - corner(selected, 1f, 1f)).getDistance() < handle * 1.7f
-                val hit = if (resizing) selected else stNow.texts.lastOrNull { contains(it, down.position) }
+                // la X borra solo con un toque: si el dedo se arrastra mueve el texto, y con dos dedos se pellizca
+                val deleting = selected != null && (down.position - corner(selected, -1f, -1f)).getDistance() < handle * 1.7f
+                val resizing = !deleting && selected != null && (down.position - corner(selected, 1f, 1f)).getDistance() < handle * 1.7f
+                val hit = if (deleting || resizing) selected else stNow.texts.lastOrNull { contains(it, down.position) }
                 val wasSelected = hit != null && hit.id == selNow
                 if (hit != null) select(hit.id)
                 var target = hit?.id ?: selNow
@@ -182,7 +170,11 @@ fun TextLayer(
                 } while (ev.changes.any { it.pressed })
                 if (moved) done()
                 else if (fingers == 1) {
-                    if (hit == null) select(null)
+                    if (deleting) {
+                        liveNow(stNow.copy(texts = stNow.texts.filter { it.id != target }))
+                        select(null)
+                        done()
+                    } else if (hit == null) select(null)
                     else if (wasSelected) type(hit)
                 }
             }

@@ -567,6 +567,7 @@ def t_editor():
     click("Text", 2); click("Add text", 2); sh("input text Hola"); time.sleep(1.5); shot("65e_escribiendo")
     click("Done", 3); shot("65f_texto")
     swipe(540, 750, 540, 550, 600, 2); pellizco(540, 550, 200, 550, giro=30); shot("65g_texto_girado")
+    note(f"texto sigue tras pellizcar sobre la X: {texts('Change style')}")
     click("Frame", 4); shot("66_marcos"); click("White", 3); regla("Thickness", -200); shot("66b_marco")
     swipe(950, 1480, 100, 1480, 200, 2); swipe(950, 1480, 100, 1480, 200, 2); shot("66c_mas_marcos"); click("Gradient", 3); shot("66d_degradado")
     swipe(950, 1480, 100, 1480, 200, 2); click("Stamp", 3); shot("66d_sello")
