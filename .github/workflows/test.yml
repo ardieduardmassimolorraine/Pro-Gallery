@@ -42,6 +42,9 @@ jobs:
           api-level: ${{ matrix.api }}
           arch: x86_64
           profile: pixel_4
+          # memoria parecida a la de un P30 lite: sin esto el emulador deja solo 16 MB por app
+          ram-size: 4096M
+          heap-size: 384M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: python3 ${{ matrix.script }}
       - name: Publicar capturas

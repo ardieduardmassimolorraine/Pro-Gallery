@@ -154,7 +154,14 @@ object Ai {
 
     /** Qué es persona u objeto principal (opaco) y qué es fondo (transparente). Mismo encuadre que la foto. */
     @Synchronized
-    fun subject(photo: Bitmap): Bitmap {
+    fun subject(photo: Bitmap): Bitmap = try {
+        subject(photo, 1024)
+    } catch (e: OutOfMemoryError) {
+        // en un teléfono con poca memoria, el borde se calcula a menor tamaño
+        subject(photo, 512)
+    }
+
+    private fun subject(photo: Bitmap, detail: Int): Bitmap {
         val n = 320
         val small = Bitmap.createScaledBitmap(photo, n, n, true)
         val px = IntArray(n * n)
@@ -178,7 +185,7 @@ object Ai {
         val range = max(1e-6f, hi - lo)
 
         // se lleva a un tamaño mayor y se ajusta a los bordes reales de la foto (filtro guiado)
-        val k = min(1f, 1024f / max(photo.width, photo.height))
+        val k = min(1f, detail / max(photo.width, photo.height).toFloat())
         val w = max(1, (photo.width * k).roundToInt())
         val h = max(1, (photo.height * k).roundToInt())
         val guide = Bitmap.createScaledBitmap(photo, w, h, true)

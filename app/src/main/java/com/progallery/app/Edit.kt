@@ -837,7 +837,7 @@ object Pipeline {
         Ai.release()
         val wanted = min(if (options.maxSide > 0) options.maxSide else 8192, safeSide(ctx, m.path))
         // si el teléfono no tiene memoria para tanto, se baja un escalón
-        for (side in listOf(wanted, 4096, 3072, 2048).filter { it <= wanted }.distinct()) {
+        for (side in listOf(wanted, 4096, 3072, 2048, 1600).filter { it <= wanted }.distinct()) {
             try {
                 val out = render(Repo.loadBitmap(m.path, side), st, own = true)
                 // sin fondo y transparente: el JPG no puede guardar huecos, va como PNG

@@ -298,6 +298,7 @@ fun EditorScreen(vm: GalleryVM, m: Media) {
                 plain = preview.plain
                 whole = preview.whole
             } catch (e: OutOfMemoryError) {
+                android.util.Log.w("ProGallery", "preview: not enough memory", e)
                 vm.toast = tr("Not enough memory for that", "No alcanzó la memoria para eso")
             } catch (e: Exception) {
                 android.util.Log.e("ProGallery", "preview", e)
