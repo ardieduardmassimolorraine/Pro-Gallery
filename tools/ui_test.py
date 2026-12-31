@@ -552,6 +552,19 @@ def fila(nombre, w=2):
     note(f"fila {nombre}: {p}")
     if p: tap(*p, w)
 
+def correr(nombre, y, w=2, al_reves=False):
+    """toca un botón de una fila a la altura [y], deslizándola hasta que aparezca"""
+    p = find(nombre)
+    for _ in range(4):
+        if p: break
+        swipe(250, y, 950, y, 300, 1.5) if al_reves else swipe(950, y, 250, y, 300, 1.5)
+        p = find(nombre)
+    note(f"fila {nombre}: {p}")
+    if p: tap(*p, w)
+
+def avisos():
+    return sh("logcat -d | grep -iE 'lowmemorykiller|progallery|FATAL|has died|out of memory' | grep -v Choreographer | tail -25")
+
 def t_editor():
     sh("logcat -c")
     fresh(); n0 = total()
@@ -602,25 +615,26 @@ def t_editor():
     click("Remove more", 2); swipe(400, 800, 700, 850, 600, 5); shot("64l_quitar_mas")
     click("Undo my touch-ups", 3); click("Transparent", 3); shot("64m_transparente")
     note(f"avisos del fondo: {sh('logcat -d -s ProGallery AndroidRuntime:E | tail -30')}")
-    pestana("Draw"); shot("65_dibujo"); click("Box", 1.5); swipe(250, 500, 600, 800, 500, 2); click("Arrow", 1.5); click("Outlined", 1.5); swipe(300, 1000, 700, 750, 500, 2)
+    pestana("Draw"); shot("65_dibujo"); click("Arrow", 1.5); click("Outlined", 1.5); swipe(300, 1000, 700, 750, 500, 2)
+    correr("Box", 1374, 1.5); swipe(250, 500, 600, 800, 500, 2)
     shot("65b_formas")
-    click("Pixelate", 1.5); click("Medium", 1); swipe(350, 900, 750, 900, 700, 3); shot("65c_pixelar")
+    correr("Pixelate", 1374, 1.5, al_reves=True); click("Medium", 1); swipe(350, 900, 750, 900, 700, 3); shot("65c_pixelar")
     click("Honeycomb", 1.5); swipe(350, 700, 750, 700, 700, 3); shot("65c2_panal")
     during_swipe("65c3_lupa_dibujo", 300, 600, 800, 640, 5000)
-    swipe(950, 1500, 150, 1500, 300, 2); click("Eraser", 1.5); tap(250, 650, 2.5); shot("65d_borrado")
+    correr("Eraser", 1374, 1.5); tap(250, 650, 2.5); shot("65d_borrado")
     pestana("Text"); click("Add text", 2); sh("input text Hola"); time.sleep(1.5); shot("65e_escribiendo")
     click("Plain", 1.5, has=True); click("Label", 1.5, has=True); click("Shade", 1.5, has=True); shot("65e2_contorno")
     click("Done", 3); shot("65f_texto")
     swipe(540, 750, 540, 550, 600, 2); pellizco(540, 550, 200, 550, giro=30); shot("65g_texto_girado")
     note(f"texto sigue tras pellizcar sobre la X: {texts('Change style')}")
     pestana("Frame", 4); shot("66_marcos"); click("White", 3); regla("Thickness", 200); shot("66b_marco")
-    swipe(950, 1500, 100, 1500, 200, 2); swipe(950, 1500, 100, 1500, 200, 2); shot("66c_mas_marcos"); click("Gradient", 3); shot("66d_degradado")
-    swipe(950, 1500, 100, 1500, 200, 2); click("Stamp", 3); shot("66d_sello")
-    swipe(950, 1500, 100, 1500, 200, 2); click("Date", 3); shot("66e_fecha")
+    correr("Gradient", 1464, 3); shot("66d_degradado")
+    correr("Stamp", 1464, 3); shot("66d_sello")
+    correr("Date", 1464, 3); shot("66e_fecha")
     click("History", 3); shot("66f_historial"); back()
     click("Undo", 3); click("Redo", 3)
     click("Save", 3); shot("67_guardar"); click("Save copy", 1); shot("67_guardando"); time.sleep(40); shot("67b_guardado")
-    note(f"avisos al guardar: {sh('logcat -d -s ProGallery AndroidRuntime:E | tail -30')}")
+    note(f"avisos al guardar: {avisos()}")
     nuevas = sh('find /sdcard/Pictures -name *_edit*').split()
     note(f"guardar copia editada: fotos {n0}->{total()} {nuevas}")
     for n in nuevas: adb("pull", n, "shots/67c_copia" + os.path.splitext(n)[1])
@@ -628,6 +642,37 @@ def t_editor():
     click("Edited here before", 30, has=True); shot("67e_seguir_desde_original")
     click("Save", 3); click("1080 px", 1); click("WebP", 1); click("Save copy", 40)
     note(f"segunda copia en WebP: {sh('find /sdcard/Pictures -name *.webp').split()}")
+
+def t_recorte():
+    # una persona delante de un fondo, del tamaño de una foto de teléfono: borrar algo, quitar el fondo y guardar
+    import skimage
+    from PIL import Image
+    a = Image.open(os.path.join(os.path.dirname(skimage.__file__), "data", "astronaut.png")).convert("RGB")
+    a.resize((3000, 3000), Image.LANCZOS).save("persona.jpg", quality=92)
+    f = "/sdcard/Pictures/Camera/persona.jpg"
+    adb("push", "persona.jpg", f)
+    sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{f}")
+    time.sleep(3); sh("logcat -c"); fresh(); shot("69_inicio")
+    click("layout List", 3); shot("69_inicio_lista"); click("layout Cinema", 3)
+    click("persona", 4, has=True); click("Edit", 9); shot("69a_persona")
+    pestana("Erase"); time.sleep(3)
+    for x in (860, 910, 960): swipe(x, 960, x + 20, 1230, 900, 4)
+    time.sleep(10); shot("69b_borrado")
+    pestana("Cut out"); click("Remove background", 25); shot("69c_sin_fondo")
+    click("Color", 4); shot("69d_blanco")
+    click("Blurred", 5); shot("69d2_borroso")
+    click("Transparent", 4); shot("69e_transparente")
+    note(f"memoria: {sh('dumpsys meminfo com.progallery.app | grep -E \'TOTAL|Native Heap|Graphics\' | head -5')}")
+    click("Save", 3); click("Save copy", 40); shot("69f_guardado")
+    nuevas = sh('find /sdcard/Pictures -name persona_edit*').split()
+    note(f"guardado con borrado y sin fondo: {nuevas}")
+    note(f"avisos: {avisos()}")
+    for n in nuevas:
+        adb("pull", n, "copia_persona.png")
+        im = Image.open("copia_persona.png"); note(f"copia: {im.size} {im.mode} alfa {im.getextrema()[-1] if im.mode == 'RGBA' else None}")
+        im.thumbnail((900, 900)); im.save("shots/69g_copia.png")
+    sh("rm -f /sdcard/Pictures/Camera/persona*")
+    sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{f}")
 
 def t_unir():
     fresh(); n0 = total()
@@ -752,7 +797,7 @@ def t_barra():
     note(f"la rueda responde con la barra visible: {find('Theme') is not None}")
     shot("94_ajustes_tras_deslizar")
 
-for test in [t_inicio, t_secciones, t_presentacion, t_mover, t_portada, t_foto, t_video, t_pistas, t_doblaje, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_unir, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
+for test in [t_inicio, t_secciones, t_presentacion, t_mover, t_portada, t_foto, t_video, t_pistas, t_doblaje, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_recorte, t_unir, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
     # para repetir solo algunas pruebas: tools/solo.txt con sus nombres
     if os.path.exists("tools/solo.txt") and test.__name__ not in open("tools/solo.txt").read().split(): continue
     note(f"=== {test.__name__}")

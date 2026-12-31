@@ -1,5 +1,6 @@
 package com.progallery.app
 
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -24,6 +25,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlin.math.sin
 
 data class CropRect(val l: Float = 0f, val t: Float = 0f, val r: Float = 1f, val b: Float = 1f)
@@ -341,7 +343,7 @@ object Pipeline {
     /** El recorte automático con los retoques a mano encima (coordenadas de la foto original). */
     fun fixedMask(auto: Bitmap, fixes: List<Fix>): Bitmap {
         if (fixes.isEmpty()) return auto
-        val out = auto.copy(Bitmap.Config.ALPHA_8, true)
+        val out = auto.copy(Bitmap.Config.ARGB_8888, true)
         val c = Canvas(out)
         val w = out.width.toFloat()
         val h = out.height.toFloat()
@@ -363,9 +365,13 @@ object Pipeline {
     /** El recorte puesto igual que la foto: mismo giro, recorte y perspectiva. [w] y [h]: la foto original. */
     fun shapeMask(mask: Bitmap, w: Int, h: Int, st: EditState): Bitmap {
         val g = Engine.geometry(w, h, st)
-        val out = Bitmap.createBitmap(g.width, g.height, Bitmap.Config.ALPHA_8)
+        // no hace falta que mida tanto como la foto: al aplicarla se estira
+        val k = min(1f, 1600f / max(g.width, g.height))
+        val out = Bitmap.createBitmap(max(1, (g.width * k).roundToInt()), max(1, (g.height * k).roundToInt()), Bitmap.Config.ARGB_8888)
         val m = Matrix(g.matrix).apply { preScale(w / mask.width.toFloat(), h / mask.height.toFloat()) }
-        Canvas(out).drawBitmap(mask, m, Paint(Paint.FILTER_BITMAP_FLAG))
+        val c = Canvas(out)
+        c.scale(out.width / g.width.toFloat(), out.height / g.height.toFloat())
+        c.drawBitmap(mask, m, Paint(Paint.FILTER_BITMAP_FLAG))
         return out
     }
 
@@ -767,16 +773,46 @@ object Pipeline {
     }
 
     /** El resultado como imagen nueva. */
-    fun render(src: Bitmap, st: EditState): Bitmap {
-        val clean = if (st.erases.isEmpty()) src else Ai.erase(src, st.erases)
+    fun render(src: Bitmap, st: EditState, own: Boolean = false): Bitmap {
+        // [own]: [src] es solo de este guardado y se puede soltar en cuanto deja de hacer falta
+        fun drop(b: Bitmap, keep: Collection<Bitmap?>) { if (own && keep.none { it === b }) b.recycle() }
+        var clean = src
+        if (st.erases.isNotEmpty()) {
+            clean = src.copy(Bitmap.Config.ARGB_8888, true)
+            drop(src, listOf(clean))
+            // uno por uno, igual que en la pantalla
+            for (e in st.erases) Ai.erase(clean, listOf(e), inPlace = true)
+        }
+        val auto = st.cutout?.let { fixedMask(Ai.subject(clean), it.fixes) }
+        // los modelos ocupan mucha memoria: se sueltan antes de trabajar a tamaño completo
+        if (st.erases.isNotEmpty() || st.cutout != null) Ai.release()
+        val mask = auto?.let { shapeMask(it, clean.width, clean.height, st) }
         val shaped = Engine.shape(clean, st)
+        if (clean !== src) { if (shaped !== clean) clean.recycle() } else drop(src, listOf(shaped))
         val photo = Gpu.develop(shaped, st)
-        val mask = st.cutout?.let { shapeMask(fixedMask(Ai.subject(clean), it.fixes), clean.width, clean.height, st) }
+        if (photo !== shaped) drop(shaped, listOf(photo))
         val layers = layers(photo, st, mask)
-        val box = frameBox(st.frame, photo.width, photo.height, st.frameSize)
+        val behind = listOf(layers.soft, layers.back) + layers.mosaics.values
+        drop(photo, behind + layers.photo)
+        val box = frameBox(st.frame, layers.photo.width, layers.photo.height, st.frameSize)
         val out = Bitmap.createBitmap(box.width, box.height, Bitmap.Config.ARGB_8888)
         draw(Canvas(out), st, layers)
+        drop(layers.photo, behind + out)
         return out
+    }
+
+    /**
+     * Cuánto puede medir el lado mayor sin que el teléfono cierre la app por falta de memoria:
+     * al guardar hay hasta unas cinco imágenes completas a la vez y se usa como mucho media memoria libre.
+     */
+    private fun safeSide(ctx: Context, path: String): Int {
+        val info = ActivityManager.MemoryInfo()
+        (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+        val (w, h) = Repo.imageSize(path)
+        if (w <= 0 || h <= 0) return 8192
+        val pixels = max(3_000_000L, info.availMem / 2 / 20)
+        val k = min(1.0, sqrt(pixels / (w.toDouble() * h)))
+        return (max(w, h) * k).toInt()
     }
 
     private val EXIF_KEPT = listOf(
@@ -798,11 +834,12 @@ object Pipeline {
 
     /** Guarda SIEMPRE una copia (_edit); el original no se toca. Devuelve el archivo nuevo o null. */
     fun saveEdited(ctx: Context, m: Media, st: EditState, options: ExportOptions = ExportOptions()): File? {
-        val wanted = if (options.maxSide > 0) options.maxSide else 8192
+        Ai.release()
+        val wanted = min(if (options.maxSide > 0) options.maxSide else 8192, safeSide(ctx, m.path))
         // si el teléfono no tiene memoria para tanto, se baja un escalón
         for (side in listOf(wanted, 4096, 3072, 2048).filter { it <= wanted }.distinct()) {
             try {
-                val out = render(Repo.loadBitmap(m.path, side), st)
+                val out = render(Repo.loadBitmap(m.path, side), st, own = true)
                 // sin fondo y transparente: el JPG no puede guardar huecos, va como PNG
                 val kind = if (st.cutout?.back == BACK_CLEAR && options.format == 0) 1 else options.format
                 val f = File(m.path)

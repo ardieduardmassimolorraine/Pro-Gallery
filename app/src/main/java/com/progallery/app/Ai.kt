@@ -45,6 +45,9 @@ object Ai {
         }
         val options = OrtSession.SessionOptions()
         options.setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(1, 4))
+        // sin reservas de memoria guardadas entre usos: si no, los modelos retienen cientos de megas
+        options.setCPUArenaAllocator(false)
+        options.setMemoryPatternOptimization(false)
         env.createSession(file.path, options)
     }
 
@@ -76,9 +79,12 @@ object Ai {
 
     private fun brush() = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = -1; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
-    /** La foto sin lo marcado en [marks]: una imagen nueva, el resto queda igual. */
+    /**
+     * La foto sin lo marcado en [marks], el resto queda igual. Devuelve una imagen nueva, salvo con
+     * [inPlace], que pinta sobre la misma [photo] (debe poder modificarse) para no gastar memoria.
+     */
     @Synchronized
-    fun erase(photo: Bitmap, marks: List<Erase>): Bitmap {
+    fun erase(photo: Bitmap, marks: List<Erase>, inPlace: Boolean = false): Bitmap {
         val w = photo.width
         val h = photo.height
         var l = 1f
@@ -139,7 +145,7 @@ object Ai {
         val soft = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
         strokes(Canvas(soft), marks, w, h, x.toFloat(), y.toFloat(), k, 5f, brush().apply { maskFilter = BlurMaskFilter(3f, BlurMaskFilter.Blur.NORMAL) })
         Canvas(part).drawBitmap(soft, 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
-        val result = photo.copy(Bitmap.Config.ARGB_8888, true)
+        val result = if (inPlace) photo else photo.copy(Bitmap.Config.ARGB_8888, true)
         Canvas(result).drawBitmap(part, null, Rect(x, y, x + cw, y + ch), Paint(Paint.FILTER_BITMAP_FLAG))
         return result
     }
@@ -195,7 +201,8 @@ object Ai {
         }
         val fine = guided(lum, up, w, h, max(4, max(w, h) / 80), 1e-4f)
         val out = IntArray(w * h) { ((((fine[it] - 0.5f) * 1.5f + 0.5f).coerceIn(0f, 1f) * 255f).roundToInt() shl 24) }
-        return Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8).apply { setPixels(out, 0, w, 0, 0, w, h) }
+        // (ARGB y no ALPHA_8: con ALPHA_8 Android la usaría como plantilla de pintura y no recortaría nada)
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setPixels(out, 0, w, 0, 0, w, h) }
     }
 
     private fun box(src: FloatArray, w: Int, h: Int, r: Int): FloatArray {

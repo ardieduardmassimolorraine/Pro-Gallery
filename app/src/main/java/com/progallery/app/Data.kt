@@ -52,6 +52,8 @@ class Prefs(ctx: Context) {
         if (int("design", 0) < 8) sp.edit().putInt("design", 8).putInt("theme", 0).putInt("albumMode", 0).apply()
         // versión 10: vuelven los temas de antes; quien quedó en oscuro pasa al gris
         if (int("design", 0) == 9) sp.edit().putInt("design", 10).putInt("theme", if (int("theme", 0) == 1) 5 else 0).apply()
+        // versión 13: la foto grande del inicio vuelve a estar a la vista
+        if (int("design", 0) < 13) sp.edit().putInt("design", 13).putBoolean("hero", true).apply()
     }
 
     var hero: Boolean get() = bool("hero", true); set(v) = put("hero", v)

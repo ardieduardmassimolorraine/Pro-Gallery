@@ -183,8 +183,8 @@ private fun Section(vm: GalleryVM, tab: Int, active: Boolean, sel: Sel) {
         else -> vm.viewMode
     }
     val columns = if (tab == 1 && mode == MODE_BIG) vm.videoColumns.coerceIn(2, 3) else 0
-    // portada: lo más reciente a lo grande (solo en Galería, ordenada por fecha)
-    val hero = tab == 0 && vm.hero && vm.sortBy == 0 && vm.viewMode != MODE_LIST && shown.isNotEmpty()
+    // portada: lo más reciente a lo grande (solo en Galería), en cualquier diseño y orden
+    val hero = tab == 0 && vm.hero && shown.isNotEmpty()
     val topBar: (@Composable () -> Unit)? = if (!vm.barOn(tab)) null else when (tab) {
         0 -> ({ LayoutBar(vm, PHOTO_LAYOUTS, vm.viewMode) { vm.updateViewMode(it) } })
         1 -> ({ LayoutBar(vm, VIDEO_LAYOUTS, vm.videoMode) { vm.updateVideoMode(it) } })
@@ -296,7 +296,7 @@ fun ViewSheet(vm: GalleryVM, tab: Int, onDismiss: () -> Unit) {
                         NumberChips(2..6, vm.columns) { vm.updateColumns(it) }
                         Hint(tr("You can also pinch with two fingers.", "También puedes pellizcar con dos dedos."))
                     }
-                    if (tab == 0 && current != MODE_LIST) {
+                    if (tab == 0) {
                         Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(tr("Big photo on top", "Foto grande arriba"), Modifier.weight(1f), fontWeight = FontWeight.Bold)
                             Switch(vm.hero, { vm.updateHero(it) })

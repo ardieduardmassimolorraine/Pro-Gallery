@@ -647,7 +647,7 @@ fun BackgroundPanel(ui: EditorUi, st: EditState, onApply: (EditState) -> Unit, o
             }
             when (cut.back) {
                 BACK_COLOR -> ColorRow(cut.color, Modifier.height(36.dp)) { onApply(st.copy(cutout = cut.copy(color = it))) }
-                BACK_CLEAR -> Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) { Note(tr("It is saved as PNG with a transparent background.", "Se guarda como PNG con fondo transparente.")) }
+                BACK_CLEAR -> Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) { Note(tr("Saved as PNG, with no background.", "Se guarda como PNG con fondo transparente.")) }
                 BACK_PHOTO -> Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) { Note(tr("Tap \"Photo\" again to pick another.", "Toca \"Otra foto\" de nuevo para cambiarla.")) }
                 else -> Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) { Note(tr("The same background, out of focus.", "El mismo fondo, fuera de foco.")) }
             }

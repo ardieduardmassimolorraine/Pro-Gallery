@@ -59,7 +59,8 @@ private sealed class Entry {
     class Item(val m: Media, val index: Int) : Entry()
     /** una foto grande (2×2) y las pequeñas que la acompañan: from = la grande */
     class Feature(val from: Int, val count: Int, val bigRight: Boolean) : Entry()
-    class Hero(val title: String, val subtitle: String) : Entry()
+    /** [index]: la foto que se muestra en grande (la más reciente, esté donde esté en la lista) */
+    class Hero(val title: String, val subtitle: String, val index: Int) : Entry()
     /** el selector de diseño */
     object Top : Entry()
 }
@@ -485,8 +486,9 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
                 }
             }
             if (type == 6) {
-                v.setOnClickListener { tapItem(0) }
-                v.setOnLongClickListener { longItem(v, 0) }
+                fun index() = (entries.getOrNull(h.bindingAdapterPosition) as? Entry.Hero)?.index
+                v.setOnClickListener { index()?.let { tapItem(it) } }
+                v.setOnLongClickListener { index()?.let { longItem(v, it) } ?: false }
             }
             if (type == 0) v.setOnClickListener {
                 // tocar la fecha en modo selección marca todo el día
@@ -510,7 +512,7 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
                 is Entry.Top -> {}
                 is Entry.Hero -> {
                     val cell = h.itemView as HeroCell
-                    val m = media[0]
+                    val m = media[e.index]
                     cell.bind(m, e.title, e.subtitle)
                     cell.select(selecting, m.path in selected, accent)
                 }
@@ -556,7 +558,7 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
             val selecting = picking || selected.isNotEmpty()
             when (val e = entries[position]) {
                 is Entry.Item -> cellOf(h.itemView)?.select(selecting, e.m.path in selected, accent)
-                is Entry.Hero -> (h.itemView as HeroCell).select(selecting, media[0].path in selected, accent)
+                is Entry.Hero -> (h.itemView as HeroCell).select(selecting, media[e.index].path in selected, accent)
                 is Entry.Feature -> for (i in 0 until e.count) {
                     (h.itemView as FeatureCell).cells[i].select(selecting, media[e.from + i].path in selected, accent)
                 }
@@ -687,7 +689,7 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
         return when (val e = entries.getOrNull(list.getChildAdapterPosition(child))) {
             is Entry.Item -> e.index
             is Entry.Header -> e.from
-            is Entry.Hero -> 0
+            is Entry.Hero -> if (e.index == 0) 0 else -1
             is Entry.Feature -> (child as FeatureCell).indexAt(x - child.left, y - child.top)
             else -> -1
         }
@@ -790,20 +792,24 @@ class GalleryGrid(ctx: Context) : FrameLayout(ctx) {
             return cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
         }
         var heroDay = -1
-        val start = if (hero && media.isNotEmpty()) 1 else 0
+        var start = 0
         if (hasTop) out.add(Entry.Top)
-        if (start == 1) {
-            heroDay = dayOf(0)
-            var n = 1
-            while (n < media.size && dayOf(n) == heroDay) n++
-            val videos = (0 until n).count { media[it].isVideo }
+        if (hero && media.isNotEmpty()) {
+            var newest = 0
+            for (i in 1 until media.size) if (media[i].date > media[newest].date) newest = i
+            val day = dayOf(newest)
+            var n = 0
+            var videos = 0
+            for (i in media.indices) if (dayOf(i) == day) { n++; if (media[i].isVideo) videos++ }
             val count = when {
                 videos == 0 -> "$n " + if (n == 1) tr("photo", "foto") else tr("photos", "fotos")
                 else -> countLabel(n)
             }
-            cal.timeInMillis = media[0].date
+            cal.timeInMillis = media[newest].date
             val (title, sub) = titles.hero(cal, count)
-            out.add(Entry.Hero(title, sub))
+            out.add(Entry.Hero(title, sub, newest))
+            // si es la primera de la lista no se repite debajo
+            if (newest == 0) { start = 1; heroDay = day }
         }
 
         var bigRight = false
