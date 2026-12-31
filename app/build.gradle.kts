@@ -11,8 +11,8 @@ android {
         applicationId = "com.progallery.app"
         minSdk = 28
         targetSdk = 34
-        versionCode = 12
-        versionName = "12"
+        versionCode = 13
+        versionName = "13"
         // los teléfonos; para probar en el emulador se añade x86_64 con -PconEmulador
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
