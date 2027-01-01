@@ -9,10 +9,10 @@ import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
+import android.graphics.RectF
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -60,94 +60,74 @@ object Ai {
 
     // ------------------------------------------------------------------ borrar objetos
 
-    private fun strokes(canvas: Canvas, list: List<Erase>, w: Int, h: Int, ox: Float, oy: Float, k: Float, extra: Float, paint: Paint) {
-        for (e in list) {
-            if (e.pts.size < 2) continue
-            paint.strokeWidth = (e.r * w * 2f) * k + extra * 2f
-            if (e.pts.size == 2) {
-                paint.style = Paint.Style.FILL
-                canvas.drawCircle((e.pts[0] * w - ox) * k, (e.pts[1] * h - oy) * k, paint.strokeWidth / 2f, paint)
-                continue
-            }
-            paint.style = Paint.Style.STROKE
-            val path = Path()
-            path.moveTo((e.pts[0] * w - ox) * k, (e.pts[1] * h - oy) * k)
-            for (i in 2 until e.pts.size - 1 step 2) path.lineTo((e.pts[i] * w - ox) * k, (e.pts[i + 1] * h - oy) * k)
-            canvas.drawPath(path, paint)
-        }
-    }
-
-    private fun brush() = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = -1; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-
     /**
-     * La foto sin lo marcado en [marks], el resto queda igual. Devuelve una imagen nueva, salvo con
-     * [inPlace], que pinta sobre la misma [photo] (debe poder modificarse) para no gastar memoria.
+     * Calcula con qué rellenar lo marcado en [m] sobre [photo] (que no se toca). En fondos lisos se continúa
+     * el color; en lo demás, el modelo reconstruye lo que habría detrás.
      */
     @Synchronized
-    fun erase(photo: Bitmap, marks: List<Erase>, inPlace: Boolean = false): Bitmap {
+    fun fill(photo: Bitmap, m: Erase): Patch? {
+        if (m.pts.size < 2) return null
         val w = photo.width
         val h = photo.height
-        var l = 1f
-        var t = 1f
-        var r = 0f
-        var b = 0f
-        var thick = 0f
-        for (e in marks) {
-            thick = max(thick, e.r * w)
-            for (i in 0 until e.pts.size - 1 step 2) {
-                l = min(l, e.pts[i]); r = max(r, e.pts[i])
-                t = min(t, e.pts[i + 1]); b = max(b, e.pts[i + 1])
-            }
-        }
-        if (r < l || b < t) return photo
+        val box = Marks.bounds(m)
+        val thick = if (m.lasso) 0f else m.r * w
 
         // se trabaja sobre un trozo alrededor de lo marcado: así el relleno tiene más detalle
-        val side = max(512f, max((r - l) * w, (b - t) * h) + thick * 2f) * 1.9f
-        val cx = (l + r) / 2f * w
-        val cy = (t + b) / 2f * h
+        val side = max(512f, (max(box.width() * w, box.height() * h) + thick * 2f) * 1.9f)
         val cw = min(w, side.roundToInt())
         val ch = min(h, side.roundToInt())
-        val x = (cx - cw / 2f).roundToInt().coerceIn(0, w - cw)
-        val y = (cy - ch / 2f).roundToInt().coerceIn(0, h - ch)
+        val x = (box.centerX() * w - cw / 2f).roundToInt().coerceIn(0, w - cw)
+        val y = (box.centerY() * h - ch / 2f).roundToInt().coerceIn(0, h - ch)
         val k = min(1f, 1024f / max(cw, ch))
         val sw = max(8, (cw * k).roundToInt())
         val sh = max(8, (ch * k).roundToInt())
 
         val part = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
         Canvas(part).drawBitmap(photo, Rect(x, y, x + cw, y + ch), Rect(0, 0, sw, sh), Paint(Paint.FILTER_BITMAP_FLAG))
-        val hole = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
-        strokes(Canvas(hole), marks, w, h, x.toFloat(), y.toFloat(), k, 3f, brush())
+        fun marked(extra: Float): BooleanArray {
+            val b = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
+            Marks.draw(Canvas(b), m, w * k, h * k, Marks.white(), x * k, y * k, extra)
+            val a = IntArray(sw * sh)
+            b.getPixels(a, 0, sw, 0, 0, sw, sh)
+            b.recycle()
+            return BooleanArray(sw * sh) { (a[it] ushr 24) > 90 }
+        }
+        val hole = marked(4f)
+        val wide = marked(18f)
 
         val px = IntArray(sw * sh)
         part.getPixels(px, 0, sw, 0, 0, sw, sh)
-        val mk = IntArray(sw * sh)
-        hole.getPixels(mk, 0, sw, 0, 0, sw, sh)
+        val flat = Smooth.flatness(px, hole, BooleanArray(sw * sh) { wide[it] && !hole[it] }, sw, sh)
+        if (m.kind == ERASE_SMOOTH || flat >= 0f) Smooth.fill(px, hole, sw, sh, if (flat >= 0f) flat else 1.5f)
+        else model(px, hole, sw, sh)
+        part.setPixels(px, 0, sw, 0, 0, sw, sh)
+
+        // solo se pega lo marcado, con el borde difuminado para que no se note la unión
+        val soft = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
+        Marks.draw(Canvas(soft), m, w * k, h * k, Marks.white().apply { maskFilter = BlurMaskFilter(3f, BlurMaskFilter.Blur.NORMAL) }, x * k, y * k, 6f)
+        Canvas(part).drawBitmap(soft, 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
+        soft.recycle()
+        return Patch(part, RectF(x / w.toFloat(), y / h.toFloat(), (x + cw) / w.toFloat(), (y + ch) / h.toFloat()))
+    }
+
+    private fun model(px: IntArray, hole: BooleanArray, sw: Int, sh: Int) {
         val image = ByteBuffer.allocateDirect(sw * sh * 3).order(ByteOrder.nativeOrder())
         val keep = ByteBuffer.allocateDirect(sw * sh).order(ByteOrder.nativeOrder())
         for (i in 0 until sw * sh) {
             image.put(i, (px[i] shr 16).toByte())
             image.put(sw * sh + i, (px[i] shr 8).toByte())
             image.put(sw * sh * 2 + i, px[i].toByte())
-            keep.put(i, if ((mk[i] ushr 24) > 90) 0 else -1)
+            keep.put(i, if (hole[i]) 0 else -1)
         }
         val out = OnnxTensor.createTensor(env, image, longArrayOf(1, 3, sh.toLong(), sw.toLong()), OnnxJavaType.UINT8).use { a ->
-            OnnxTensor.createTensor(env, keep, longArrayOf(1, 1, sh.toLong(), sw.toLong()), OnnxJavaType.UINT8).use { m ->
-                session("migan.onnx").run(mapOf("image" to a, "mask" to m)).use { (it.get(0) as OnnxTensor).byteBuffer }
+            OnnxTensor.createTensor(env, keep, longArrayOf(1, 1, sh.toLong(), sw.toLong()), OnnxJavaType.UINT8).use { mask ->
+                session("migan.onnx").run(mapOf("image" to a, "mask" to mask)).use { (it.get(0) as OnnxTensor).byteBuffer }
             }
         }
         for (i in 0 until sw * sh) {
             px[i] = (0xFF shl 24) or ((out.get(i).toInt() and 255) shl 16) or
                 ((out.get(sw * sh + i).toInt() and 255) shl 8) or (out.get(sw * sh * 2 + i).toInt() and 255)
         }
-        part.setPixels(px, 0, sw, 0, 0, sw, sh)
-
-        // solo se pega lo marcado, con el borde difuminado para que no se note la unión
-        val soft = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
-        strokes(Canvas(soft), marks, w, h, x.toFloat(), y.toFloat(), k, 5f, brush().apply { maskFilter = BlurMaskFilter(3f, BlurMaskFilter.Blur.NORMAL) })
-        Canvas(part).drawBitmap(soft, 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
-        val result = if (inPlace) photo else photo.copy(Bitmap.Config.ARGB_8888, true)
-        Canvas(result).drawBitmap(part, null, Rect(x, y, x + cw, y + ch), Paint(Paint.FILTER_BITMAP_FLAG))
-        return result
     }
 
     // ------------------------------------------------------------------ separar el fondo

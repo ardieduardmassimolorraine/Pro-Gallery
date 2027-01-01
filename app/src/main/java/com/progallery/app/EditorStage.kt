@@ -50,9 +50,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Radios de los pinceles de borrar en la pantalla (dp): al acercar la foto quedan más finos. */
-val SPOT_SIZES = listOf(8, 16, 30)
-
 /** cuánto agranda la lupa */
 private const val LOUPE = 2.4f
 
@@ -62,7 +59,7 @@ private const val LOUPE = 2.4f
  */
 @Composable
 fun Stage(
-    layers: Layers, st: EditState, ui: EditorUi, plain: Bitmap?, whole: Bitmap?, original: Bitmap, comparing: Boolean,
+    layers: Layers, st: EditState, ui: EditorUi, plain: Bitmap?, whole: Bitmap?, original: Bitmap, realSize: Pair<Int, Int>, comparing: Boolean,
     onLive: (EditState) -> Unit, onCommit: () -> Unit, onType: (TextItem) -> Unit
 ) {
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -97,16 +94,25 @@ fun Stage(
 
     val erasing = tool == TOOL_RETOUCH && ui.retouchTab == 0
     val fixing = tool == TOOL_BACKGROUND && ui.fix != 0 && st.cutout != null
+    val zoning = tool == TOOL_RETOUCH && ui.retouchTab == 1 && ui.zoneTool >= 0
     val drawing = tool == TOOL_DRAW
-    val painting = erasing || fixing || drawing
+    val wanding = fixing && ui.fixTool == 2
+    val lasso = (erasing && ui.eraseLasso) || (fixing && ui.fixTool == 1) || (zoning && ui.zoneTool == 1)
+    val selecting = erasing || fixing || zoning
+    val painting = selecting || drawing
     // radio del pincel en la pantalla
     val radius = with(density) {
-        when {
-            erasing -> SPOT_SIZES[ui.spotSize].dp.toPx()
-            fixing -> SPOT_SIZES[ui.fixSize].dp.toPx()
-            else -> ui.brushSize * inkScale(ui.brushMode) * fit.width / 2f
-        }
+        if (selecting) ui.brush.dp.toPx() / 2f else ui.brushSize * inkScale(ui.brushMode) * fit.width / 2f
     }
+    // el color de lo que se está marcando dice qué va a pasar
+    val marking = when {
+        erasing && ui.eraseKind == ERASE_RESTORE -> 0x30D158
+        erasing && ui.eraseKind == ERASE_SMOOTH -> 0x0A84FF
+        fixing && ui.fix == 2 -> 0x30D158
+        zoning && !ui.zoneMinus -> 0xFFC53D
+        else -> 0xFF3B5C
+    }
+    val zone = if (zoning) st.locals.firstOrNull { it.id == ui.local && it.kind == LOCAL_PAINT } else null
 
     fun normalized(points: List<Offset>, area: Rect): List<Float> {
         val pts = ArrayList<Float>(points.size * 2)
@@ -167,19 +173,46 @@ fun Stage(
                         )
                     }
                     c.restore()
-                    if ((erasing || fixing) && live.isNotEmpty()) {
+                    // la zona ya pintada: se ve mientras se pinta o mientras no se haya cambiado nada
+                    if (zone != null && (live.isNotEmpty() || zone.untouched)) {
+                        val g = Engine.geometry(original.width, original.height, st)
+                        val toScreen = Matrix(g.matrix).apply {
+                            postScale(fit.width / g.width, fit.height / g.height)
+                            postTranslate(fit.left, fit.top)
+                        }
+                        c.saveLayer(null, Paint().apply { alpha = 110 })
+                        c.concat(toScreen)
+                        for (m in zone.marks) {
+                            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = 0xFFFFC53D.toInt()
+                                if (m.kind == ERASE_RESTORE) xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+                            }
+                            Marks.draw(c, m, original.width.toFloat(), original.height.toFloat(), p)
+                        }
+                        c.restore()
+                    }
+                    if (selecting && !wanding && live.isNotEmpty()) {
                         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            color = if (fixing && ui.fix == 2) 0x8830D158.toInt() else 0x88FF3B5C.toInt()
+                            color = 0x88000000.toInt() or marking
                             strokeWidth = radius * 2f
                             strokeCap = Paint.Cap.ROUND
                             strokeJoin = Paint.Join.ROUND
                         }
-                        if (live.size == 1) c.drawCircle(live[0].x, live[0].y, radius, p)
+                        val path = android.graphics.Path()
+                        path.moveTo(live[0].x, live[0].y)
+                        for (i in 1 until live.size) path.lineTo(live[i].x, live[i].y)
+                        if (lasso) {
+                            p.style = Paint.Style.FILL
+                            p.color = 0x55000000 or marking
+                            c.drawPath(path, p)
+                            p.style = Paint.Style.STROKE
+                            p.color = -0x1
+                            p.strokeWidth = 2.dp.toPx()
+                            p.pathEffect = android.graphics.DashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()), 0f)
+                            c.drawPath(path, p)
+                        } else if (live.size == 1) c.drawCircle(live[0].x, live[0].y, radius, p)
                         else {
                             p.style = Paint.Style.STROKE
-                            val path = android.graphics.Path()
-                            path.moveTo(live[0].x, live[0].y)
-                            for (i in 1 until live.size) path.lineTo(live[i].x, live[i].y)
                             c.drawPath(path, p)
                         }
                     }
@@ -205,7 +238,16 @@ fun Stage(
                     val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3.dp.toPx(); color = -0x1 }
                     c.drawPath(circle, ring)
                     ring.strokeWidth = 1.5.dp.toPx()
-                    c.drawCircle(cx, cy, max(3.dp.toPx(), min(r * 0.9f, radius * LOUPE)), ring)
+                    c.drawCircle(cx, cy, if (lasso || wanding) 3.dp.toPx() else max(3.dp.toPx(), min(r * 0.9f, radius * LOUPE)), ring)
+                }
+                // al cambiar el grosor se ve en medio de la foto
+                if (ui.showBrush && selecting) {
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x88000000.toInt() or marking }
+                    c.drawCircle(size.width / 2f, size.height / 2f, radius, p)
+                    p.style = Paint.Style.STROKE
+                    p.strokeWidth = 2.dp.toPx()
+                    p.color = -0x1
+                    c.drawCircle(size.width / 2f, size.height / 2f, radius, p)
                 }
             }
         }
@@ -224,12 +266,17 @@ fun Stage(
                 }
             )
             tool == TOOL_ADJUST && ui.group <= GROUP_DETAIL -> AdjustGestures(st, ui, onLive, onCommit)
-            cropping -> CropOverlay(
-                fit = fit, crop = st.crop, ratio = ratioFor(st.cropRatio, fit.width / fit.height), iw = fit.width, ih = fit.height,
-                onChange = { onLive(st.copy(crop = it)) }, onDone = onCommit
-            )
+            cropping -> {
+                val full = Engine.geometry(realSize.first, realSize.second, st.copy(crop = CropRect()))
+                CropOverlay(
+                    fit = fit, crop = st.crop, ratio = cropRatioOf(st, fit.width / fit.height), iw = fit.width, ih = fit.height,
+                    sizeText = if (st.outW > 0) "${st.outW} × ${st.outH} px"
+                    else "${((st.crop.r - st.crop.l) * full.width).roundToInt()} × ${((st.crop.b - st.crop.t) * full.height).roundToInt()} px",
+                    onChange = { onLive(st.copy(crop = it)) }, onDone = onCommit
+                )
+            }
             tool == TOOL_TEXT -> TextLayer(fit, layers.photo.width.toFloat(), st, ui.text, { ui.text = it }, onType, onLive, onCommit)
-            tool == TOOL_RETOUCH && ui.retouchTab == 1 -> ZonesLayer(fit, st, ui, onLive, onCommit)
+            tool == TOOL_RETOUCH && ui.retouchTab == 1 && !zoning -> ZonesLayer(fit, st, ui, onLive, onCommit)
             painting -> {
                 val stNow by rememberUpdatedState(st)
                 val fitNow by rememberUpdatedState(fit)
@@ -239,6 +286,9 @@ fun Stage(
                 val source by rememberUpdatedState(original)
                 val eraseNow by rememberUpdatedState(erasing)
                 val drawNow by rememberUpdatedState(drawing)
+                val zoneNow by rememberUpdatedState(zoning)
+                val lassoNow by rememberUpdatedState(lasso)
+                val wandNow by rememberUpdatedState(wanding)
 
                 fun hit(p: Offset): Int = stNow.strokes.indexOfLast { s ->
                     val reach = s.width * inkScale(s.mode) * fitNow.width / 2f + 36f
@@ -260,10 +310,24 @@ fun Stage(
                         val style = when (mode) { INK_PIXEL -> ui.pixStyle; INK_MARKER -> 0; else -> ui.lineStyle }
                         add(stNow.copy(strokes = stNow.strokes + InkStroke(ui.brushColor, ui.brushSize, normalized(points, fitNow), mode, style)))
                     } else {
-                        val (pts, r) = toOriginal(points, radiusNow, fitNow, source, stNow) ?: return
+                        // un lazo necesita encerrar algo
+                        if (lassoNow && (points.size < 4 || points.maxOf { (it - points.first()).getDistance() } < 24f)) return
+                        val (pts, width) = toOriginal(points, radiusNow, fitNow, source, stNow) ?: return
+                        val r = if (lassoNow) 0f else width
                         val now = stNow
-                        if (eraseNow) add(now.copy(erases = now.erases + Erase(pts, r)))
-                        else now.cutout?.let { add(now.copy(cutout = it.copy(fixes = it.fixes + Fix(pts, r, ui.fix == 2)))) }
+                        if (eraseNow) add(now.copy(erases = now.erases + Erase(pts, r, lassoNow, ui.eraseKind)))
+                        else if (zoneNow) {
+                            val mark = Erase(pts, r, lassoNow, if (ui.zoneMinus) ERASE_RESTORE else ERASE_OBJECT)
+                            val old = now.locals.firstOrNull { it.id == ui.local && it.kind == LOCAL_PAINT }
+                            if (old != null) add(now.copy(locals = now.locals.map { if (it.id == old.id) it.copy(marks = it.marks + mark) else it }))
+                            else {
+                                val id = System.nanoTime()
+                                add(now.copy(locals = now.locals + Local(id, LOCAL_PAINT, 0.5f, 0.5f, marks = listOf(mark))))
+                                ui.local = id
+                                ui.localPart = 0
+                                ui.zoneMinus = false
+                            }
+                        } else now.cutout?.let { add(now.copy(cutout = it.copy(fixes = it.fixes + Fix(pts, r, ui.fix == 2, lassoNow)))) }
                     }
                     done()
                 }
@@ -275,6 +339,36 @@ fun Stage(
                             val mode = ui.brushMode
                             val rubbing = drawNow && mode < 0
                             live.clear()
+                            if (wandNow) {
+                                // cada punto por donde pasa el dedo suma su color, y se ve al momento
+                                val before = stNow
+                                val cut = before.cutout ?: return@awaitEachGesture
+                                val seeds = ArrayList<Float>()
+                                var last = down.position
+                                fun seed(p: Offset) {
+                                    if (!fitNow.contains(p)) return
+                                    val (pts, _) = toOriginal(listOf(p), 1f, fitNow, source, before) ?: return
+                                    seeds.addAll(pts)
+                                    add(before.copy(cutout = cut.copy(fixes = cut.fixes + Fix(seeds.toList(), 0f, ui.fix == 2, tol = ui.wandTol))))
+                                }
+                                var pinched = false
+                                var started = false
+                                finger = down.position
+                                do {
+                                    val ev = awaitPointerEvent()
+                                    if (ev.changes.size > 1) pinched = true
+                                    val ch = ev.changes.first()
+                                    if (!pinched) {
+                                        finger = ch.position
+                                        if (!started && (!ch.pressed || (ch.position - down.position).getDistance() > viewConfiguration.touchSlop)) { seed(down.position); started = true }
+                                        if (started && (ch.position - last).getDistance() > 26.dp.toPx()) { seed(ch.position); last = ch.position }
+                                        ch.consume()
+                                    }
+                                } while (ev.changes.any { it.pressed })
+                                if (pinched) add(before) else if (seeds.isNotEmpty()) done()
+                                finger = null
+                                return@awaitEachGesture
+                            }
                             if (rubbing) rub(down.position) else { live.add(down.position); finger = down.position }
                             var cancelled = false
                             do {
@@ -302,8 +396,11 @@ fun Stage(
 
         val hint = when {
             comparing || live.isNotEmpty() -> null
-            erasing && st.erases.isEmpty() -> tr("Paint over what you want gone: a person, a cable, a blemish. Two fingers zoom in.", "Pinta encima de lo que quieres borrar: una persona, un cable, una mancha. Con dos dedos acercas.")
-            fixing -> if (ui.fix == 2) tr("Paint what you want back", "Pinta lo que quieres recuperar") else tr("Paint what still needs to go", "Pinta lo que falta quitar")
+            erasing && st.erases.isEmpty() -> if (ui.eraseLasso) tr("Draw around what you want gone. Two fingers zoom in.", "Rodea lo que quieres borrar. Con dos dedos acercas.")
+            else tr("Paint over what you want gone. Two fingers zoom in.", "Pinta encima de lo que quieres borrar. Con dos dedos acercas.")
+            fixing -> if (ui.fixTool == 2) {
+                if (ui.fix == 2) tr("Tap the color you want back", "Toca el color que quieres recuperar") else tr("Tap the color you want gone", "Toca el color que quieres quitar")
+            } else if (ui.fix == 2) tr("Mark what you want back", "Marca lo que quieres recuperar") else tr("Mark what still needs to go", "Marca lo que falta quitar")
             drawing && st.strokes.isEmpty() -> if (ui.brushMode < 0) tr("Nothing to erase yet", "Todavía no hay nada que borrar")
             else tr("Draw on the photo with your finger", "Dibuja sobre la foto con el dedo")
             else -> null
@@ -463,7 +560,7 @@ private fun ZonesLayer(fit: Rect, st: EditState, ui: EditorUi, onLive: (EditStat
                 val down = awaitFirstDown()
                 val f = fitNow
                 fun at(l: Local) = Offset(f.left + l.x * f.width, f.top + l.y * f.height)
-                val hit = stNow.locals.lastOrNull { (at(it) - down.position).getDistance() < 30.dp.toPx() }
+                val hit = stNow.locals.lastOrNull { it.kind != LOCAL_PAINT && (at(it) - down.position).getDistance() < 30.dp.toPx() }
                 if (hit != null) ui.local = hit.id
                 var moved = false
                 var cancelled = false
@@ -495,6 +592,7 @@ private fun ZonesLayer(fit: Rect, st: EditState, ui: EditorUi, onLive: (EditStat
         }
     ) {
         for (l in st.locals) {
+            if (l.kind == LOCAL_PAINT) continue
             val p = Offset(fit.left + l.x * fit.width, fit.top + l.y * fit.height)
             val on = l.id == ui.local
             if (on) {

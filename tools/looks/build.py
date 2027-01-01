@@ -18,6 +18,10 @@ for l in LOOKS:
     if "mono" in l: args.append(f"mono = {floats(l['mono'])}")
     if "shadow" in l: args.append(f"shadow = {floats(l['shadow'])}")
     if "high" in l: args.append(f"high = {floats(l['high'])}")
+    for k in ("aberr", "smear", "scan", "leak", "dust", "glitch"):
+        if k in l: args.append(f"{k} = {f(l[k])}")
+    if "stamp" in l: args.append(f"stamp = {l['stamp']}")
+    if l.get("glint"): args.append("glint = true")
     lines.append("        FilterPreset(" + ", ".join(args) + ")")
 
 out = '''package com.progallery.app
@@ -33,7 +37,13 @@ class FilterPreset(
     val m: IntArray? = null, val r: IntArray? = null, val g: IntArray? = null, val b: IntArray? = null,
     val sat: Float = 0f, val vib: Float = 0f, val clarity: Float = 0f, val bloom: Float = 0f, val fade: Float = 0f,
     val vignette: Float = 0f, val grain: Float = 0f, val mono: FloatArray? = null,
-    val shadow: FloatArray? = null, val high: FloatArray? = null
+    val shadow: FloatArray? = null, val high: FloatArray? = null,
+    /* efectos de cámara antigua: colores separados, color corrido, líneas, fuga de luz, motas, franjas */
+    val aberr: Float = 0f, val smear: Float = 0f, val scan: Float = 0f, val leak: Float = 0f, val dust: Float = 0f, val glitch: Float = 0f,
+    /** fecha impresa: 1 como cámara digital, 2 como videocámara */
+    val stamp: Int = 0,
+    /** estrellas en los puntos de luz */
+    val glint: Boolean = false
 )
 
 object Filters {

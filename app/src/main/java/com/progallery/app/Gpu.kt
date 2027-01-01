@@ -66,7 +66,8 @@ object Gpu {
     /** ¿Hace falta pasar la foto por aquí? */
     fun needed(st: EditState): Boolean = st.copy(
         rot = 0, flip = false, straighten = 0f, crop = CropRect(), cropRatio = 0, texts = emptyList(), strokes = emptyList(),
-        frame = 0, frameSize = 1f, caption = "", persV = 0f, persH = 0f, erases = emptyList(), cutout = null, filterAmt = 1f
+        frame = 0, frameSize = 1f, caption = "", persV = 0f, persH = 0f, erases = emptyList(), cutout = null, filterAmt = 1f,
+        outW = 0, outH = 0, stampDate = 0L, locals = st.locals.filter { it.kind != LOCAL_PAINT }
     ) != EditState()
 
     /**
@@ -89,7 +90,11 @@ object Gpu {
                 out.copyPixelsFromBuffer(read(w, h))
             } else {
                 // fotos grandes: por trozos, para no agotar la memoria de la tarjeta
-                val step = limit - EDGE * 2
+                // (los efectos que desplazan la imagen necesitan más margen entre trozo y trozo)
+                val look = Filters.all.getOrNull(st.filter)
+                val reach = if (look == null) 0f else (look.glitch * 0.05f + look.aberr + look.smear * 2f) * st.filterAmt
+                val edge = EDGE + (reach * max(w, h)).roundToInt()
+                val step = limit - edge * 2
                 val canvas = Canvas(out)
                 val copy = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }
                 var y = 0
@@ -98,10 +103,10 @@ object Gpu {
                     val th = min(step, h - y)
                     while (x < w) {
                         val tw = min(step, w - x)
-                        val x0 = max(0, x - EDGE)
-                        val y0 = max(0, y - EDGE)
-                        val cw = min(w, x + tw + EDGE) - x0
-                        val ch = min(h, y + th + EDGE) - y0
+                        val x0 = max(0, x - edge)
+                        val y0 = max(0, y - edge)
+                        val cw = min(w, x + tw + edge) - x0
+                        val ch = min(h, y + th + edge) - y0
                         val part = Bitmap.createBitmap(src, x0, y0, cw, ch)
                         upload(0, part, "tile:$x0:$y0")
                         if (part !== src) part.recycle()
@@ -313,7 +318,15 @@ object Gpu {
         GLES20.glUniform4f(at("uShadowTint"), low[0], low[1], low[2], low[3])
         GLES20.glUniform4f(at("uHighTint"), high[0], high[1], high[2], high[3])
 
-        val locals = st.locals.filter { it.brightness != 0f || it.contrast != 0f || it.saturation != 0f || it.warmth != 0f }.take(8)
+        val fx = if (look == null) 0f else st.filterAmt.coerceIn(0f, 1f)
+        set("uAberr", (look?.aberr ?: 0f) * fx)
+        set("uSmear", (look?.smear ?: 0f) * fx)
+        set("uScan", (look?.scan ?: 0f) * fx)
+        set("uLeak", (look?.leak ?: 0f) * fx)
+        set("uDust", (look?.dust ?: 0f) * fx)
+        set("uGlitch", (look?.glitch ?: 0f) * fx)
+
+        val locals = st.locals.filter { it.kind != LOCAL_PAINT }.filter { it.brightness != 0f || it.contrast != 0f || it.saturation != 0f || it.warmth != 0f }.take(8)
         GLES20.glUniform1i(at("uLocals"), locals.size)
         if (locals.isNotEmpty()) {
             val a = FloatArray(32)

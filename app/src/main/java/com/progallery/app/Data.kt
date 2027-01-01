@@ -311,6 +311,8 @@ object Repo {
         val src = ImageDecoder.createSource(File(path))
         return ImageDecoder.decodeBitmap(src) { dec, info, _ ->
             dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            // todo en el mismo espacio de color: la copia editada sale con los colores que se vieron
+            dec.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB))
             var w = info.size.width * scale
             var h = info.size.height * scale
             val big = maxOf(w, h)

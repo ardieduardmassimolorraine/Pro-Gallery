@@ -38,8 +38,15 @@ data class TextItem(
     val size: Float,       // alto de letra como fracción del ancho
     val color: Int,
     val style: Int = 1,    // índice en TEXT_STYLES
-    val back: Int = 0,     // 0 sin fondo, 1 etiqueta de color, 2 sombra oscura
-    val rot: Float = 0f
+    val back: Int = 0,     // 0 sin fondo, 1 etiqueta, 2 sombra, 3 contorno, 4 relieve
+    val rot: Float = 0f,
+    val spacing: Float = 0f,   // espacio entre letras, en alturas de letra
+    val glow: Float = 0f,      // resplandor 0..1
+    val glowColor: Int = -1,
+    val alpha: Float = 1f,
+    val backColor: Int = 0,    // color de la etiqueta; 0 = el de siempre
+    val behind: Boolean = false,   // detrás de la persona
+    val font: String = ""      // letra propia importada (nombre del archivo)
 )
 
 const val INK_PEN = 0
@@ -81,8 +88,17 @@ fun outline(s: InkStroke): List<Float> {
     return out
 }
 
-/** Algo que se borra de la foto: el recorrido del dedo (0..1 de la foto original) y el radio (fracción del ancho). */
-data class Erase(val pts: List<Float>, val r: Float)
+const val ERASE_OBJECT = 0
+/** rellenar siguiendo el color de alrededor, sin reconstruir formas */
+const val ERASE_SMOOTH = 1
+/** devolver la foto tal como era */
+const val ERASE_RESTORE = 2
+
+/**
+ * Un trazo del borrador: el recorrido del dedo (0..1 de la foto original), el radio (fracción del ancho),
+ * si es un lazo (contorno que se rellena) y qué hace.
+ */
+data class Erase(val pts: List<Float>, val r: Float, val lasso: Boolean = false, val kind: Int = ERASE_OBJECT)
 
 const val BACK_CLEAR = 0
 const val BACK_COLOR = 1
@@ -90,20 +106,29 @@ const val BACK_BLUR = 2
 const val BACK_PHOTO = 3
 
 /** Retoque a mano del recorte del fondo: [keep] devuelve esa parte, si no la quita. Coordenadas de la foto original. */
-data class Fix(val pts: List<Float>, val r: Float, val keep: Boolean)
+data class Fix(val pts: List<Float>, val r: Float, val keep: Boolean, val lasso: Boolean = false, val tol: Float = 0f)
 
-/** La foto sin su fondo y lo que se pone detrás. */
-data class Cutout(val back: Int = BACK_CLEAR, val color: Int = -1, val photo: String = "", val fixes: List<Fix> = emptyList())
+/** La foto sin su fondo y lo que se pone detrás. Sin [auto] no se busca nada: solo se quita lo que uno marque. */
+data class Cutout(
+    val back: Int = BACK_CLEAR, val color: Int = -1, val photo: String = "", val fixes: List<Fix> = emptyList(), val auto: Boolean = true
+)
 
 const val LOCAL_POINT = 0
 const val LOCAL_TOP = 1
 const val LOCAL_BOTTOM = 2
+/** una zona pintada a mano */
+const val LOCAL_PAINT = 3
 
 /** Ajuste de una sola zona: un punto (con su radio) o un degradado desde arriba o abajo. */
 data class Local(
     val id: Long, val kind: Int, val x: Float, val y: Float, val size: Float = 0.25f,
-    val brightness: Float = 0f, val contrast: Float = 0f, val saturation: Float = 0f, val warmth: Float = 0f
-)
+    val brightness: Float = 0f, val contrast: Float = 0f, val saturation: Float = 0f, val warmth: Float = 0f,
+    val tint: Float = 0f, val sharpen: Float = 0f, val blur: Float = 0f,
+    /** la zona pintada; los trazos de tipo [ERASE_RESTORE] la recortan */
+    val marks: List<Erase> = emptyList()
+) {
+    val untouched get() = brightness == 0f && contrast == 0f && saturation == 0f && warmth == 0f && tint == 0f && sharpen == 0f && blur == 0f
+}
 
 /** grosor real de cada pincel respecto al elegido */
 fun inkScale(mode: Int): Float = when (mode) { INK_MARKER -> 2.8f; INK_PIXEL -> 4f; else -> 1f }
@@ -140,6 +165,35 @@ object Fonts {
     fun asset(file: String): Typeface = cache.getOrPut(file) {
         try { Typeface.createFromAsset(app.assets, "fonts/$file") } catch (e: Exception) { Typeface.DEFAULT_BOLD }
     }
+
+    // ---------------------------------------------------- las letras que añade la persona
+
+    private fun folder() = File(app.filesDir, "letras").apply { mkdirs() }
+    private val mine = HashMap<String, Typeface>()
+
+    fun ownList(): List<String> = folder().listFiles()?.map { it.name }?.sorted() ?: emptyList()
+
+    fun own(name: String): Typeface? = mine[name] ?: try {
+        File(folder(), name).takeIf { it.exists() }?.let { Typeface.createFromFile(it) }?.also { mine[name] = it }
+    } catch (e: Exception) { null }
+
+    /** Copia un archivo de letra (.ttf u .otf) dentro de la app. Devuelve su nombre, o null si no sirve. */
+    fun add(uri: android.net.Uri): String? = try {
+        var name = "letra.ttf"
+        app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) name = it.getString(0) ?: name
+        }
+        name = name.replace(Regex("[^\\p{L}\\p{N} ._-]"), "").takeLast(60)
+        require(name.lowercase().endsWith(".ttf") || name.lowercase().endsWith(".otf"))
+        val bytes = app.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+        require(bytes.size in 100..20_000_000)
+        val head = java.nio.ByteBuffer.wrap(bytes, 0, 4).int
+        // los primeros bytes de una letra de verdad
+        require(head == 0x00010000 || head == 0x4F54544F || head == 0x74727565)
+        File(folder(), name).writeBytes(bytes)
+        mine.remove(name)
+        name
+    } catch (e: Exception) { null }
 }
 
 val TEXT_STYLES = listOf(
@@ -202,7 +256,12 @@ data class EditState(
     val hsl: List<Float> = emptyList(),
     val locals: List<Local> = emptyList(),
     val erases: List<Erase> = emptyList(),
-    val cutout: Cutout? = null
+    val cutout: Cutout? = null,
+    /** tamaño exacto pedido al recortar; 0 = el que salga */
+    val outW: Int = 0,
+    val outH: Int = 0,
+    /** la fecha que imprimen los filtros de cámara antigua */
+    val stampDate: Long = 0L
 )
 
 /** Cómo se guarda la copia. maxSide 0 = tamaño original; format 0 JPG, 1 PNG, 2 WebP. */
@@ -215,7 +274,12 @@ class FrameBox(val width: Int, val height: Int, val left: Float, val top: Float)
 class Layers(
     val photo: Bitmap, val mosaics: Map<Int, Bitmap>, val soft: Bitmap?,
     /** lo que va detrás de una foto sin fondo: una imagen o un color (0 = transparente) */
-    val back: Bitmap? = null, val backColor: Int = 0
+    val back: Bitmap? = null, val backColor: Int = 0,
+    /** la persona sola, para pintar texto por detrás de ella */
+    val front: Bitmap? = null,
+    val cutOut: Boolean = false,
+    /** dónde van los destellos: x, y (0..1) y fuerza */
+    val glints: List<FloatArray> = emptyList()
 )
 
 object Pipeline {
@@ -340,8 +404,15 @@ object Pipeline {
 
     // ------------------------------------------------------------- fondo quitado
 
+    /** Plantilla toda opaca, para recortar a mano sin recorte automático. */
+    fun opaqueMask(photo: Bitmap): Bitmap {
+        val k = min(1f, 1024f / max(photo.width, photo.height))
+        return Bitmap.createBitmap(max(1, (photo.width * k).roundToInt()), max(1, (photo.height * k).roundToInt()), Bitmap.Config.ARGB_8888)
+            .apply { eraseColor(-0x1000000) }
+    }
+
     /** El recorte automático con los retoques a mano encima (coordenadas de la foto original). */
-    fun fixedMask(auto: Bitmap, fixes: List<Fix>): Bitmap {
+    fun fixedMask(auto: Bitmap, fixes: List<Fix>, photo: Bitmap): Bitmap {
         if (fixes.isEmpty()) return auto
         val out = auto.copy(Bitmap.Config.ARGB_8888, true)
         val c = Canvas(out)
@@ -349,17 +420,144 @@ object Pipeline {
         val h = out.height.toFloat()
         for (f in fixes) {
             if (f.pts.size < 2) continue
+            if (f.tol > 0f) { Wand.apply(out, photo, f); continue }
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = -0x1000000
-                strokeWidth = f.r * w * 2f
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-                style = if (f.pts.size == 2) Paint.Style.FILL else Paint.Style.STROKE
                 if (!f.keep) xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
             }
-            if (f.pts.size == 2) c.drawCircle(f.pts[0] * w, f.pts[1] * h, f.r * w, p) else c.drawPath(path(f.pts, w, h), p)
+            Marks.draw(c, Erase(f.pts, f.r, f.lasso), w, h, p)
         }
         return out
+    }
+
+    // ------------------------------------------------------------- zonas pintadas
+
+    /** Qué parte abarca una zona pintada (coordenadas de la foto original, borde suave). */
+    fun zoneMask(l: Local, w: Int, h: Int): Bitmap {
+        val k = min(1f, 1024f / max(w, h))
+        val mw = max(1, (w * k).roundToInt())
+        val mh = max(1, (h * k).roundToInt())
+        val out = Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        for (m in l.marks) {
+            val p = Marks.white().apply {
+                maskFilter = android.graphics.BlurMaskFilter(max(2f, mw * 0.008f), android.graphics.BlurMaskFilter.Blur.NORMAL)
+                if (m.kind == ERASE_RESTORE) xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+            }
+            Marks.draw(c, m, mw.toFloat(), mh.toFloat(), p)
+        }
+        return out
+    }
+
+    /**
+     * La foto ya revelada [photo] con los ajustes de las zonas pintadas. [w] y [h]: la foto antes de girar y
+     * recortar. Devuelve [photo] si no hay nada que hacer.
+     */
+    fun zones(photo: Bitmap, st: EditState, w: Int, h: Int): Bitmap {
+        val list = st.locals.filter { it.kind == LOCAL_PAINT && !it.untouched && it.marks.isNotEmpty() }
+        if (list.isEmpty()) return photo
+        val out = photo.copy(Bitmap.Config.ARGB_8888, true)
+        val c = Canvas(out)
+        for (l in list) {
+            var changed = Gpu.develop(
+                out, EditState(
+                    brightness = l.brightness, contrast = l.contrast, saturation = l.saturation, warmth = l.warmth,
+                    tint = l.tint, sharpen = l.sharpen
+                )
+            )
+            if (l.blur > 0f) {
+                val soft = blurred(changed)
+                val mixed = changed.copy(Bitmap.Config.ARGB_8888, true)
+                Canvas(mixed).drawBitmap(soft, null, RectF(0f, 0f, mixed.width.toFloat(), mixed.height.toFloat()),
+                    Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = (l.blur * 2.55f).roundToInt().coerceIn(0, 255) })
+                if (changed !== out) changed.recycle()
+                soft.recycle()
+                changed = mixed
+            }
+            if (changed === out) continue
+            val mask = shapeMask(zoneMask(l, w, h), w, h, st)
+            val part = cut(changed, mask)
+            c.drawBitmap(part, 0f, 0f, null)
+            part.recycle()
+            changed.recycle()
+            mask.recycle()
+        }
+        return out
+    }
+
+    // ------------------------------------------------------------- destellos y fecha
+
+    /** Los puntos de luz más fuertes de la foto, separados entre sí: ahí se pintan las estrellas. */
+    fun glints(photo: Bitmap): List<FloatArray> {
+        val w = 96
+        val h = max(1, 96 * photo.height / photo.width)
+        val small = average(photo, w, h)
+        val px = IntArray(w * h)
+        small.getPixels(px, 0, w, 0, 0, w, h)
+        if (small !== photo) small.recycle()
+        val lum = IntArray(w * h) { (((px[it] shr 16) and 255) * 54 + ((px[it] shr 8) and 255) * 183 + (px[it] and 255) * 19) shr 8 }
+        val top = lum.maxOrNull() ?: 0
+        val floor = max(150, (top * 0.82f).roundToInt())
+        val found = ArrayList<FloatArray>()
+        for (i in lum.indices.sortedByDescending { lum[it] }) {
+            if (lum[i] < floor || found.size >= 14) break
+            val x = (i % w + 0.5f) / w
+            val y = (i / w + 0.5f) / h
+            if (found.none { hypot((it[0] - x) * w, (it[1] - y) * h) < 11f }) {
+                found.add(floatArrayOf(x, y, 0.55f + 0.45f * (lum[i] - floor) / max(1f, (top - floor).toFloat())))
+            }
+        }
+        return found
+    }
+
+    private fun drawGlints(c: Canvas, list: List<FloatArray>, w: Float, h: Float, amount: Float) {
+        for (g in list) {
+            val x = g[0] * w
+            val y = g[1] * h
+            val r = max(w, h) * 0.038f * g[2] * (0.4f + 0.6f * amount)
+            val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.RadialGradient(x, y, r * 0.55f, intArrayOf(0xF2FFFFFF.toInt(), 0x66FFF2D0, 0x00FFFFFF), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
+            }
+            c.drawCircle(x, y, r * 0.55f, halo)
+            val ray = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = -0x1
+                alpha = (230 * amount).roundToInt().coerceIn(0, 255)
+            }
+            val thin = r * 0.075f
+            val star = Path().apply {
+                moveTo(x - r, y); lineTo(x - thin, y - thin); lineTo(x, y - r); lineTo(x + thin, y - thin)
+                lineTo(x + r, y); lineTo(x + thin, y + thin); lineTo(x, y + r); lineTo(x - thin, y + thin); close()
+            }
+            c.drawPath(star, ray)
+        }
+    }
+
+    /** La fecha impresa en la foto, como la de las cámaras de antes (1 cámara digital, 2 videocámara). */
+    private fun drawStamp(c: Canvas, kind: Int, date: Long, w: Float, h: Float, amount: Float) {
+        if (kind == 0 || date <= 0L) return
+        val size = max(w, h) * 0.034f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create("monospace", Typeface.BOLD)
+            textSize = size
+            alpha = (255 * amount).roundToInt().coerceIn(0, 255)
+        }
+        fun say(text: String, x: Float, y: Float, color: Int, align: Paint.Align) {
+            p.textAlign = align
+            p.color = color
+            p.alpha = (255 * amount).roundToInt().coerceIn(0, 255)
+            p.setShadowLayer(size * 0.18f, 0f, 0f, if (kind == 1) 0xAAFF5A00.toInt() else 0x99000000.toInt())
+            c.drawText(text, x, y, p)
+        }
+        val at = java.util.Date(date)
+        val edge = size * 1.1f
+        fun format(f: String) = java.text.SimpleDateFormat(f, java.util.Locale.US).format(at).uppercase(java.util.Locale.US)
+        if (kind == 1) say(format("''yy  MM  dd"), w - edge, h - edge, 0xFFFFA42B.toInt(), Paint.Align.RIGHT)
+        else {
+            say("PLAY \u25B6", edge, edge + size, -0x1, Paint.Align.LEFT)
+            say("SP", w - edge, edge + size, -0x1, Paint.Align.RIGHT)
+            say(format("hh:mm a"), edge, h - edge - size * 1.25f, -0x1, Paint.Align.LEFT)
+            say(format("MMM. dd yyyy"), edge, h - edge, -0x1, Paint.Align.LEFT)
+        }
     }
 
     /** El recorte puesto igual que la foto: mismo giro, recorte y perspectiva. [w] y [h]: la foto original. */
@@ -398,14 +596,17 @@ object Pipeline {
 
     fun backPicture(path: String): Bitmap? = if (path.isEmpty()) null else try { Repo.loadBitmap(path, 2048) } catch (e: Throwable) { null }
 
-    fun layers(photo: Bitmap, st: EditState, mask: Bitmap? = null): Layers {
+    fun layers(photo: Bitmap, st: EditState, mask: Bitmap? = null, person: Bitmap? = null): Layers {
         val cutout = st.cutout?.takeIf { mask != null }
         return Layers(
             if (cutout == null) photo else cut(photo, mask!!),
             mosaicStyles(st).associateWith { mosaic(photo, it) },
             if (needsSoft(st.frame)) soft(photo) else null,
             when (cutout?.back) { BACK_BLUR -> blurred(photo); BACK_PHOTO -> backPicture(cutout.photo); else -> null },
-            if (cutout?.back == BACK_COLOR) cutout.color else 0
+            if (cutout?.back == BACK_COLOR) cutout.color else 0,
+            if (cutout == null) person?.let { cut(photo, it) } else null,
+            cutout != null,
+            if (Filters.all.getOrNull(st.filter)?.glint == true) glints(photo) else emptyList()
         )
     }
 
@@ -681,7 +882,8 @@ object Pipeline {
     private fun textPaint(t: TextItem, photoW: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = t.size * photoW
         textAlign = Paint.Align.CENTER
-        typeface = TEXT_STYLES.getOrElse(t.style) { TEXT_STYLES[0] }.face()
+        typeface = (if (t.font.isNotEmpty()) Fonts.own(t.font) else null) ?: TEXT_STYLES.getOrElse(t.style) { TEXT_STYLES[0] }.face()
+        letterSpacing = t.spacing
     }
 
     /** Ancho y alto que ocupa un texto, en píxeles de la foto. */
@@ -699,12 +901,20 @@ object Pipeline {
         val cy = t.y * h
         c.save()
         c.rotate(t.rot, cx, cy)
+        if (t.alpha < 1f) c.saveLayerAlpha(
+            cx - bw, cy - bh, cx + bw, cy + bh, (t.alpha * 255f).roundToInt().coerceIn(0, 255)
+        )
         val dark = android.graphics.Color.luminance(t.color) < 0.45f
         var color = t.color
         if (t.back == 1 || t.back == 2) {
             val bg = Paint(Paint.ANTI_ALIAS_FLAG)
             bg.color = if (t.back == 1) t.color else 0x99000000.toInt()
             if (t.back == 1) color = if (dark) -0x1 else -0xEDEDEA
+            if (t.backColor != 0) {
+                // con color de etiqueta propio, la letra conserva el suyo
+                bg.color = if (t.back == 2) (t.backColor and 0x00FFFFFF) or 0xAA000000.toInt() else t.backColor
+                color = t.color
+            }
             val r = p.textSize * 0.45f
             c.drawRoundRect(RectF(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f), r, r, bg)
         } else if (t.back == 0) {
@@ -716,6 +926,10 @@ object Pipeline {
         val top = cy - lh * (lines.size - 1) / 2f - (p.descent() + p.ascent()) / 2f
         lines.forEachIndexed { i, line ->
             val y = top + i * lh
+            if (t.glow > 0f) {
+                val light = Paint(p).apply { this.color = t.glowColor; setShadowLayer(p.textSize * (0.12f + 0.5f * t.glow), 0f, 0f, t.glowColor) }
+                repeat(1 + (t.glow * 3f).roundToInt()) { c.drawText(line, cx, y, light) }
+            }
             if (t.back == 3) {
                 val edge = Paint(p).apply {
                     style = Paint.Style.STROKE
@@ -731,6 +945,7 @@ object Pipeline {
             }
             c.drawText(line, cx, y, p)
         }
+        if (t.alpha < 1f) c.restore()
         c.restore()
     }
 
@@ -762,42 +977,74 @@ object Pipeline {
         } else if (layers.backColor != 0) c.drawRect(photo, Paint().apply { color = layers.backColor })
         // en pantalla, lo que quedó transparente se ve como un tablero
         else if (empty != null) c.drawRect(photo, empty)
-        c.drawBitmap(layers.photo, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+        val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
+        // el texto "detrás" va entre el fondo y la persona
+        if (!layers.cutOut) c.drawBitmap(layers.photo, 0f, 0f, smooth)
+        if (extra) for (t in st.texts) if (t.behind) drawText(c, t, w, h)
+        if (layers.cutOut) c.drawBitmap(layers.photo, 0f, 0f, smooth)
+        else layers.front?.let { c.drawBitmap(it, 0f, 0f, smooth) }
 
         if (extra) {
+            val look = Filters.all.getOrNull(st.filter)
+            if (look != null && st.filterAmt > 0f) {
+                if (look.glint) drawGlints(c, layers.glints, w, h, st.filterAmt)
+                drawStamp(c, look.stamp, st.stampDate, w, h, st.filterAmt)
+            }
             for (s in st.strokes) drawStroke(c, s, w, h, layers.mosaics)
-            for (t in st.texts) drawText(c, t, w, h)
+            for (t in st.texts) if (!t.behind) drawText(c, t, w, h)
         }
         c.restore()
         c.restore()
     }
 
-    /** El resultado como imagen nueva. */
-    fun render(src: Bitmap, st: EditState, own: Boolean = false): Bitmap {
+    fun needsPerson(st: EditState): Boolean = st.cutout?.auto == true || st.texts.any { it.behind }
+
+    /**
+     * El resultado como imagen nueva. [retouch] pone lo borrado; [person] es el recorte que ya se calculó
+     * en pantalla (así la copia sale igual y no se vuelve a calcular).
+     */
+    fun render(src: Bitmap, st: EditState, own: Boolean = false, retouch: Retoucher? = null, person: Bitmap? = null): Bitmap {
         // [own]: [src] es solo de este guardado y se puede soltar en cuanto deja de hacer falta
         fun drop(b: Bitmap, keep: Collection<Bitmap?>) { if (own && keep.none { it === b }) b.recycle() }
         var clean = src
-        if (st.erases.isNotEmpty()) {
+        if (st.erases.isNotEmpty() && retouch != null) {
             clean = src.copy(Bitmap.Config.ARGB_8888, true)
+            retouch.apply(clean, src, st.erases)
             drop(src, listOf(clean))
-            // uno por uno, igual que en la pantalla
-            for (e in st.erases) Ai.erase(clean, listOf(e), inPlace = true)
         }
-        val auto = st.cutout?.let { fixedMask(Ai.subject(clean), it.fixes) }
+        val who = if (needsPerson(st)) person ?: Ai.subject(clean) else null
+        val auto = st.cutout?.let { fixedMask(if (it.auto) who!! else opaqueMask(clean), it.fixes, clean) }
         // los modelos ocupan mucha memoria: se sueltan antes de trabajar a tamaño completo
-        if (st.erases.isNotEmpty() || st.cutout != null) Ai.release()
+        if (st.erases.isNotEmpty() || who != null) Ai.release()
         val mask = auto?.let { shapeMask(it, clean.width, clean.height, st) }
+        val whoShaped = if (who != null && st.cutout == null) shapeMask(who, clean.width, clean.height, st) else null
+        val fullW = clean.width
+        val fullH = clean.height
         val shaped = Engine.shape(clean, st)
         if (clean !== src) { if (shaped !== clean) clean.recycle() } else drop(src, listOf(shaped))
-        val photo = Gpu.develop(shaped, st)
-        if (photo !== shaped) drop(shaped, listOf(photo))
-        val layers = layers(photo, st, mask)
-        val behind = listOf(layers.soft, layers.back) + layers.mosaics.values
+        val developed = Gpu.develop(shaped, st)
+        if (developed !== shaped) drop(shaped, listOf(developed))
+        val photo = zones(developed, st, fullW, fullH)
+        if (photo !== developed && developed !== src) developed.recycle()
+        val layers = layers(photo, st, mask, whoShaped)
+        val behind = listOf(layers.soft, layers.back, layers.front) + layers.mosaics.values
         drop(photo, behind + layers.photo)
         val box = frameBox(st.frame, layers.photo.width, layers.photo.height, st.frameSize)
-        val out = Bitmap.createBitmap(box.width, box.height, Bitmap.Config.ARGB_8888)
+        var out = Bitmap.createBitmap(box.width, box.height, Bitmap.Config.ARGB_8888)
         draw(Canvas(out), st, layers)
         drop(layers.photo, behind + out)
+        // tamaño exacto pedido al recortar (con marco, ese tamaño manda en el lado mayor)
+        if (st.outW > 0 && st.outH > 0) {
+            val exact = st.frame == 0
+            val k = max(st.outW, st.outH) / max(out.width, out.height).toFloat()
+            val tw = if (exact) st.outW else max(1, (out.width * k).roundToInt())
+            val th = if (exact) st.outH else max(1, (out.height * k).roundToInt())
+            if (tw != out.width || th != out.height) {
+                val sized = average(out, tw, th)
+                if (sized !== out) out.recycle()
+                out = sized
+            }
+        }
         return out
     }
 
@@ -810,7 +1057,8 @@ object Pipeline {
         (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
         val (w, h) = Repo.imageSize(path)
         if (w <= 0 || h <= 0) return 8192
-        val pixels = max(3_000_000L, info.availMem / 2 / 20)
+        // 12 megapíxeles (una foto normal de teléfono) caben siempre; más, según la memoria libre
+        val pixels = max(12_600_000L, info.availMem / 2 / 16)
         val k = min(1.0, sqrt(pixels / (w.toDouble() * h)))
         return (max(w, h) * k).toInt()
     }
@@ -832,14 +1080,17 @@ object Pipeline {
         } catch (e: Exception) { android.util.Log.w("ProGallery", "exif", e) }
     }
 
-    /** Guarda SIEMPRE una copia (_edit); el original no se toca. Devuelve el archivo nuevo o null. */
-    fun saveEdited(ctx: Context, m: Media, st: EditState, options: ExportOptions = ExportOptions()): File? {
+    /** Guarda SIEMPRE una copia (_edit); el original no se toca. Devuelve el archivo y su tamaño, o null. */
+    fun saveEdited(
+        ctx: Context, m: Media, st: EditState, options: ExportOptions = ExportOptions(),
+        retouch: Retoucher? = null, person: Bitmap? = null
+    ): Pair<File, String>? {
         Ai.release()
         val wanted = min(if (options.maxSide > 0) options.maxSide else 8192, safeSide(ctx, m.path))
         // si el teléfono no tiene memoria para tanto, se baja un escalón
         for (side in listOf(wanted, 4096, 3072, 2048, 1600).filter { it <= wanted }.distinct()) {
             try {
-                val out = render(Repo.loadBitmap(m.path, side), st, own = true)
+                val out = render(Repo.loadBitmap(m.path, side), st, own = true, retouch = retouch, person = person)
                 // sin fondo y transparente: el JPG no puede guardar huecos, va como PNG
                 val kind = if (st.cutout?.back == BACK_CLEAR && options.format == 0) 1 else options.format
                 val f = File(m.path)
@@ -851,7 +1102,7 @@ object Pipeline {
                 target.outputStream().use { out.compress(format, options.quality, it) }
                 if (kind == 0) keepExif(m.path, target)
                 Repo.scan(ctx, target.path)
-                return target
+                return target to "${out.width} × ${out.height}"
             } catch (e: OutOfMemoryError) {
                 android.util.Log.w("ProGallery", "not enough memory at $side", e)
             } catch (e: Throwable) {

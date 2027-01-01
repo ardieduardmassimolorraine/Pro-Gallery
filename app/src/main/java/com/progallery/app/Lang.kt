@@ -20,6 +20,7 @@ private val DATA_LABELS = mapOf(
     "Nitidez" to "Sharpness",
     // filtros
     "Vívido" to "Vivid", "Cristal" to "Crisp", "Retrato" to "Portrait", "Porcelana" to "Porcelain", "Bronce" to "Tan", "Melocotón" to "Peach", "Cine" to "Cinema", "Estreno" to "Blockbuster", "Neón" to "Neon", "Esmeralda" to "Emerald", "Desierto" to "Desert", "Dorado" to "Golden", "Instantánea" to "Instant", "Años 90" to "90s", "Mate" to "Matte", "Atardecer" to "Sunset", "Hora azul" to "Blue hour", "Otoño" to "Autumn", "Invierno" to "Winter", "B&N" to "B&W", "Plata" to "Silver", "Carbón" to "Charcoal",
+    "Cámara 2000" to "2000s cam", "Desechable" to "Disposable", "Fuga de luz" to "Light leak", "Años 70" to "70s", "Destellos" to "Sparkle", "Sueño" to "Dreamy",
     // marcos
     "Sin marco" to "No frame", "Desenfoque" to "Blur", "Blanco" to "White", "Negro" to "Black",
     "Sombra" to "Shadow", "Galería" to "Gallery", "Crema" to "Cream", "Degradado" to "Gradient",

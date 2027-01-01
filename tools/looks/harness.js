@@ -106,6 +106,7 @@ async function run(shader, photos, jobs) {
       gl.uniform1f(loc('uLook'), job.look && job.look.group >= 0 ? job.amt : 0)
       for (const [u, n] of [['uLookSat','sat'],['uLookVib','vib'],['uLookFade','fade'],['uLookVignette','vignette'],['uLookGrain','grain'],['uLookBloom','bloom'],['uLookClarity','clarity']]) gl.uniform1f(loc(u), l[n] || 0)
       gl.uniform1f(loc('uLookMono'), l.mono ? 1 : 0)
+      for (const [u, n] of [['uAberr','aberr'],['uSmear','smear'],['uScan','scan'],['uLeak','leak'],['uDust','dust'],['uGlitch','glitch']]) gl.uniform1f(loc(u), l[n] || 0)
       gl.uniform3f(loc('uMonoMix'), ...(l.mono || [0.3, 0.6, 0.1]))
       gl.uniform4f(loc('uShadowTint'), ...(l.shadow || [0, 0, 0, 0]))
       gl.uniform4f(loc('uHighTint'), ...(l.high || [0, 0, 0, 0]))

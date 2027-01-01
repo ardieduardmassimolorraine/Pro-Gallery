@@ -383,10 +383,14 @@ fun CollageScreen(vm: GalleryVM, items: List<Media>) {
             }
         }
 
-        Box(Modifier.fillMaxWidth().height(148.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
             when (tab) {
-                0 -> LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(list.size) { i ->
+                // los diseños en cuadrícula: se ven varios a la vez y se desliza hacia abajo para ver el resto
+                0 -> LazyVerticalGrid(
+                    GridCells.Fixed(4), Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    gridItems(list.indices.toList()) { i ->
                         val on = chosen == i
                         val d = list[i]
                         val ink = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline

@@ -32,6 +32,13 @@ uniform float uLookSat, uLookVib, uLookMono, uLookFade, uLookVignette, uLookGrai
 uniform vec3 uMonoMix;
 uniform vec4 uShadowTint;  // color y fuerza
 uniform vec4 uHighTint;
+// efectos de cámara antigua
+uniform float uAberr;      // separación de colores en los bordes
+uniform float uSmear;      // color corrido de cinta
+uniform float uScan;       // líneas de televisor
+uniform float uLeak;       // fuga de luz
+uniform float uDust;       // motas y rayas de película
+uniform float uGlitch;     // franjas desplazadas
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 float luma(vec3 c) { return dot(c, LUMA); }
@@ -94,7 +101,24 @@ vec3 denoised(vec3 c) {
 }
 
 void main() {
-    vec4 src = photo(vUv);
+    vec2 at = vUv;
+    if (uGlitch > 0.0) {
+        float band = floor(vUv.y * 34.0);
+        if (hash(vec2(band, 7.0)) > 0.7) at.x += (hash(vec2(band, 3.0)) - 0.5) * 0.085 * uGlitch;
+    }
+    float unit = max(uSize.x, uSize.y) / uSize.x;
+    vec4 src = photo(at);
+    if (uSmear > 0.0) {
+        // como en una cinta: la luz se mantiene y el color se corre hacia un lado
+        vec2 k = vec2(uSmear * unit, 0.0);
+        vec3 soft = (src.rgb + photo(at + k).rgb + photo(at - k).rgb + photo(at - 2.0 * k).rgb) * 0.25;
+        src.rgb = clamp(soft + (luma(src.rgb) - luma(soft)) * 0.55, 0.0, 1.0);
+    }
+    if (uAberr > 0.0) {
+        vec2 k = vec2(uAberr * unit, 0.0);
+        src.r = photo(at + k).r;
+        src.b = photo(at - k).b;
+    }
     vec3 c = clamp(src.rgb / max(src.a, 0.004), 0.0, 1.0);
     vec3 original = c;
     if (uDenoise > 0.0) c = denoised(c);
@@ -203,6 +227,32 @@ void main() {
         c = mix(c, clamp(f, 0.0, 1.0), uLook);
         vignette = clamp(vignette + uLookVignette * uLook, 0.0, 1.0);
         grain = clamp(grain + uLookGrain * uLook, 0.0, 1.0);
+    }
+
+    vec2 shape = uSize / max(uSize.x, uSize.y);
+    if (uLeak > 0.0) {
+        // luz que se coló en la cámara: naranja por un lado y rojizo por el otro
+        float a = 1.0 - smoothstep(0.0, 0.85, length((vUv - vec2(-0.08, 0.3)) * vec2(1.5, 0.9)));
+        float b = 1.0 - smoothstep(0.0, 0.7, length((vUv - vec2(1.1, 0.82)) * vec2(1.3, 1.0)));
+        float s = 1.0 - smoothstep(0.0, 0.24, abs(vUv.x - 0.04 - vUv.y * 0.1));
+        vec3 leak = vec3(1.0, 0.46, 0.08) * a * 0.95 + vec3(1.0, 0.12, 0.3) * b * 0.65 + vec3(1.0, 0.75, 0.25) * s * 0.4;
+        c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - clamp(leak * uLeak, 0.0, 1.0));
+    }
+    if (uDust > 0.0) {
+        vec2 spot = vUv * shape * 130.0;
+        vec2 cell = floor(spot);
+        float pick = hash(cell + 3.0);
+        if (pick > 0.992) {
+            float dot1 = 1.0 - smoothstep(0.12, 0.42, length(fract(spot) - 0.5));
+            c = mix(c, vec3(pick > 0.996 ? 0.96 : 0.05), dot1 * 0.85 * uDust);
+        }
+        float column = floor(vUv.x * shape.x * 420.0);
+        if (hash(vec2(column, 11.0)) > 0.992 && hash(vec2(column, floor(vUv.y * 3.0))) > 0.35) c += 0.22 * uDust;
+    }
+    if (uScan > 0.0) {
+        float line = sin(vUv.y * shape.y * 230.0 * 3.14159);
+        c *= 1.0 - uScan * 0.32 * line * line;
+        c += uScan * 0.05;
     }
 
     if (vignette > 0.0) {

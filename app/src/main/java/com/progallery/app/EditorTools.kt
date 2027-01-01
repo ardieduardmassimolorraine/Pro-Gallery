@@ -1,6 +1,13 @@
 package com.progallery.app
 
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,7 +56,8 @@ import kotlin.math.sin
 
 val PALETTE: List<Int> = listOf(
     0xFFFFFFFF, 0xFF111114, 0xFFE5484D, 0xFFF76B15, 0xFFFFC53D,
-    0xFF30A46C, 0xFF12A594, 0xFF3E63DD, 0xFF8E4EC6, 0xFFE93D82, 0xFFF2D5B1, 0xFF7C5E43
+    0xFF30A46C, 0xFF12A594, 0xFF3E63DD, 0xFF8E4EC6, 0xFFE93D82, 0xFFF2D5B1, 0xFF7C5E43,
+    0xFF8E8E93, 0xFFFFF07A, 0xFFB6F36A, 0xFF29E5FF, 0xFF0A84FF, 0xFFBF5AF2, 0xFFFF9ECF, 0xFF9B1C31
 ).map { it.toInt() }
 
 // ---------------------------------------------------------------- texto sobre la foto
@@ -199,22 +207,30 @@ fun TextLayer(
     }
 }
 
-/** Escribir a pantalla completa: letra grande, estilo, color y fondo. */
+/** Escribir a pantalla completa: letra, color, efectos y fondo, viendo cómo queda. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TextComposer(item: TextItem, onCancel: () -> Unit, onDone: (TextItem) -> Unit) {
     var t by remember { mutableStateOf(item) }
+    var tab by remember { mutableIntStateOf(0) }
+    var mine by remember { mutableStateOf(Fonts.ownList()) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    val manager = LocalFocusManager.current
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { if (item.text.isEmpty()) focus.requestFocus() }
+    val importFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val name = Fonts.add(uri)
+            if (name != null) { mine = Fonts.ownList(); t = t.copy(font = name) }
+            else android.widget.Toast.makeText(ctx, tr("That file is not a font (.ttf or .otf)", "Ese archivo no es una letra (.ttf u .otf)"), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     Column(
-        Modifier.fillMaxSize().background(Color(0xE6121216)).statusBarsPadding().navigationBarsPadding().imePadding()
+        Modifier.fillMaxSize().background(Color(0xF2121216)).pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }
+            .statusBarsPadding().navigationBarsPadding().imePadding()
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onCancel) { Text(tr("Cancel", "Cancelar"), color = Color.White) }
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier.clip(CircleShape).background(Color(0x26FFFFFF)).clickable { t = t.copy(back = (t.back + 1) % TEXT_BACKS) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-            ) { Text(listOf(tr("Plain", "Simple"), tr("Label", "Etiqueta"), tr("Shade", "Sombra"), tr("Outline", "Contorno"), tr("3D", "Relieve"))[t.back.coerceIn(0, TEXT_BACKS - 1)] + "  ⟳", color = Color.White, fontSize = 13.sp) }
             Spacer(Modifier.weight(1f))
             Button(onClick = { onDone(t) }) { Text(tr("Done", "Listo")) }
         }
@@ -228,7 +244,7 @@ fun TextComposer(item: TextItem, onCancel: () -> Unit, onDone: (TextItem) -> Uni
         BasicTextField(
             value = t.text, onValueChange = { t = t.copy(text = it) },
             textStyle = TextStyle(color = Color.White, fontSize = 17.sp, textAlign = TextAlign.Center),
-            cursorBrush = SolidColor(Color.White), maxLines = 4,
+            cursorBrush = SolidColor(Color.White), maxLines = 3,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).focusRequester(focus),
             decorationBox = { field ->
                 Box(
@@ -240,17 +256,134 @@ fun TextComposer(item: TextItem, onCancel: () -> Unit, onDone: (TextItem) -> Uni
                 }
             }
         )
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(TEXT_STYLES.size) { i ->
-                val on = t.style == i
-                val face = remember(i) { FontFamily(TEXT_STYLES[i].face()) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(tr("Font", "Letra"), tr("Color", "Color"), tr("Effects", "Efectos"), tr("Back", "Fondo")).forEachIndexed { i, name ->
                 Box(
-                    Modifier.clip(CircleShape).background(if (on) Color.White else Color(0x26FFFFFF))
-                        .clickable { t = t.copy(style = i) }.padding(horizontal = 14.dp, vertical = 8.dp)
-                ) { Text(label(TEXT_STYLES[i].name), color = if (on) Color(0xFF121216) else Color.White, fontSize = 15.sp, fontFamily = face) }
+                    Modifier.weight(1f).clip(CircleShape).background(if (tab == i) Color.White else Color(0x1FFFFFFF))
+                        .clickable { tab = i; manager.clearFocus() }.padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(name, color = if (tab == i) Color(0xFF121216) else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
             }
         }
-        ColorRow(t.color, Modifier.padding(vertical = 8.dp)) { t = t.copy(color = it) }
+        Column(Modifier.fillMaxWidth().height(150.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
+            @Composable
+            fun pill(name: String, on: Boolean, face: FontFamily? = null, onClick: () -> Unit) {
+                Box(
+                    Modifier.clip(CircleShape).background(if (on) Color.White else Color(0x26FFFFFF)).clickable { onClick() }.padding(horizontal = 14.dp, vertical = 8.dp)
+                ) { Text(name, color = if (on) Color(0xFF121216) else Color.White, fontSize = 15.sp, fontFamily = face, maxLines = 1) }
+            }
+            when (tab) {
+                0 -> {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(TEXT_STYLES.size) { i ->
+                            val face = remember(i) { FontFamily(TEXT_STYLES[i].face()) }
+                            pill(label(TEXT_STYLES[i].name), t.font.isEmpty() && t.style == i, face) { t = t.copy(style = i, font = "") }
+                        }
+                    }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { pill(tr("+ My own font", "+ Mi letra"), false) { importFont.launch(arrayOf("*/*")) } }
+                        items(mine.size) { i ->
+                            val name = mine[i]
+                            val face = remember(name) { Fonts.own(name)?.let { FontFamily(it) } }
+                            pill(name.substringBeforeLast('.').take(20), t.font == name, face) { t = t.copy(font = name) }
+                        }
+                    }
+                }
+                1 -> {
+                    ColorRow(t.color) { t = t.copy(color = it) }
+                    Dial(tr("Opacity", "Opacidad"), t.alpha * 100f, 10f, 100f, reset = 100f, onChange = { t = t.copy(alpha = it / 100f) }, onDone = {})
+                }
+                2 -> {
+                    Row(Modifier.fillMaxWidth()) {
+                        Box(Modifier.weight(1f)) { Dial(tr("Spacing", "Espacio"), t.spacing * 100f, -5f, 80f, onChange = { t = t.copy(spacing = it / 100f) }, onDone = {}) }
+                        Box(Modifier.weight(1f)) { Dial("Glow", t.glow * 100f, 0f, 100f, onChange = { t = t.copy(glow = it / 100f) }, onDone = {}) }
+                    }
+                    if (t.glow > 0f) ColorRow(t.glowColor, Modifier.height(34.dp)) { t = t.copy(glowColor = it) }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        item { pill(tr("Behind the person", "Detrás de la persona"), t.behind) { t = t.copy(behind = !t.behind) } }
+                        if (t.behind) item { Text(tr("You will see it on the photo", "Se ve en la foto"), color = Color(0x99FFFFFF), fontSize = 12.sp) }
+                    }
+                }
+                else -> {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val names = listOf(tr("None", "Sin fondo"), tr("Label", "Etiqueta"), tr("Shade", "Sombra"), tr("Outline", "Contorno"), tr("3D", "Relieve"))
+                        items(names.size) { i -> pill(names[i], t.back == i) { t = t.copy(back = i) } }
+                    }
+                    if (t.back == 1 || t.back == 2) {
+                        Text(tr("Background color", "Color del fondo"), Modifier.padding(start = 14.dp), color = Color(0x99FFFFFF), fontSize = 12.sp)
+                        ColorRow(t.backColor) { t = t.copy(backColor = it) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- stickers
+
+private val EMOJIS = listOf(
+    "Caras" to "😀 😂 🤣 😍 🥰 😘 😎 🤩 🥳 😜 🤪 🤔 🙄 😴 🥺 😭 😡 🤯 😱 🤮 🤑 🤠 😈 👻 💀 👽 🤖 💩 🙈 🙉",
+    "Amor" to "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💕 💞 💘 💝 💋 🌹 💐 🥂 💍 👑 🦋",
+    "Fiesta" to "🎉 🎊 🎈 🎁 🎂 🍾 🍻 🍹 🎆 🎇 ✨ ⭐ 🌟 💫 🔥 ⚡ 💥 💯 🏆 🎶",
+    "Gestos" to "👍 👎 👏 🙌 🙏 💪 ✌️ 🤟 🤘 👌 🤙 👊 ✊ 👋 👀 👅 👄 🧠 👉 👈",
+    "Cosas" to "😺 🐶 🐻 🐼 🦁 🐸 🐵 🦄 🐍 🦅 🌈 ☀️ 🌙 ☁️ ❄️ 🌊 🌴 🌵 🍕 🍔 🍟 🍩 🍓 🥑 ⚽ 🏀 🎮 🚗 ✈️ 🚀"
+)
+
+/** Palabras ya armadas, con su letra y su efecto. */
+private fun words(): List<TextItem> {
+    fun style(name: String) = TEXT_STYLES.indexOfFirst { it.name == name }.coerceAtLeast(0)
+    fun make(text: String, font: String, color: Long, back: Int = 0, glow: Float = 0f, glowColor: Long = 0xFFFFFFFF, rot: Float = 0f, spacing: Float = 0f) =
+        TextItem(0L, text, 0.5f, 0.5f, 0.14f, color.toInt(), style(font), back, rot, spacing, glow, glowColor.toInt())
+    return listOf(
+        make("WOW!", "Cómic", 0xFFFFC53D, 3, rot = -8f),
+        make("LOL", "Impacto", 0xFFFFFFFF, 4),
+        make("love", "Caligrafía", 0xFFFFFFFF, 0, 0.8f, 0xFFE93D82),
+        make("VIBES", "Moderna", 0xFFFFFFFF, 0, 1f, 0xFF29C5C9, spacing = 0.18f),
+        make("OMG", "Bloque", 0xFFE5484D, 3, rot = 6f),
+        make("¡Feliz\n2027!", "Caligrafía", 0xFFFFD33D, 0, 0.7f, 0xFFF76B15),
+        make("MOOD", "Máquina", 0xFF111114, 1, spacing = 0.12f),
+        make("crush", "A mano", 0xFFE93D82, 3),
+        make("TOP", "Impacto", 0xFF111114, 1, rot = -5f),
+        make("goals", "Elegante", 0xFFFFFFFF, 2)
+    )
+}
+
+@Composable
+fun StickerGrid(onPick: (TextItem) -> Unit) {
+    var tab by remember { mutableIntStateOf(0) }
+    val words = remember { words() }
+    Column {
+        LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val names = listOf(tr("Words", "Palabras"), tr("Faces", "Caras"), tr("Love", "Amor"), tr("Party", "Fiesta"), tr("Hands", "Gestos"), tr("Things", "Cosas"))
+            items(names.size) { i ->
+                Box(
+                    Modifier.clip(CircleShape).background(if (tab == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { tab = i }.padding(horizontal = 13.dp, vertical = 7.dp)
+                ) { Text(names[i], fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (tab == i) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) }
+            }
+        }
+        if (tab == 0) LazyVerticalGrid(
+            GridCells.Fixed(2), Modifier.fillMaxWidth().height(300.dp), contentPadding = PaddingValues(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            gridItems(words) { w ->
+                Canvas(Modifier.fillMaxWidth().height(86.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF5A5A66)).clickable { onPick(w) }) {
+                    val shown = w.copy(size = 0.2f)
+                    val (tw, th) = Pipeline.textBox(shown, size.width)
+                    val fits = minOf(1f, size.width / tw, size.height / th)
+                    drawIntoCanvas { Pipeline.drawText(it.nativeCanvas, shown.copy(size = shown.size * fits), size.width, size.height) }
+                }
+            }
+        } else {
+            val list = remember(tab) { EMOJIS[tab - 1].second.split(" ") }
+            LazyVerticalGrid(GridCells.Fixed(6), Modifier.fillMaxWidth().height(300.dp), contentPadding = PaddingValues(12.dp)) {
+                gridItems(list) { e ->
+                    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).clickable { onPick(TextItem(0L, e, 0.5f, 0.5f, 0.2f, -1, 0)) }, contentAlignment = Alignment.Center) {
+                        Text(e, fontSize = 30.sp)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -261,7 +394,7 @@ fun TextComposer(item: TextItem, onCancel: () -> Unit, onDone: (TextItem) -> Uni
 @Composable
 fun Dial(
     name: String, value: Float, min: Float, max: Float, unit: String = "",
-    step: Float = 2f, onChange: (Float) -> Unit, onDone: () -> Unit
+    step: Float = 2f, reset: Float = 0f, onChange: (Float) -> Unit, onDone: () -> Unit
 ) {
     val view = LocalView.current
     val now by rememberUpdatedState(value)
@@ -275,7 +408,7 @@ fun Dial(
         Text(
             "$name  ${if (value.roundToInt() > 0 && min < 0) "+" else ""}${value.roundToInt()}$unit",
             fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (value.roundToInt() != 0) accent else mark,
-            modifier = Modifier.clip(CircleShape).clickable { change(0f.coerceIn(min, max)); done() }.padding(horizontal = 14.dp, vertical = 2.dp)
+            modifier = Modifier.clip(CircleShape).clickable { change(reset.coerceIn(min, max)); done() }.padding(horizontal = 14.dp, vertical = 2.dp)
         )
         Canvas(
             Modifier.fillMaxWidth().height(40.dp).pointerInput(min, max) {
@@ -352,7 +485,7 @@ fun ColorRow(selected: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit
 
 @Composable
 fun CropOverlay(
-    fit: Rect, crop: CropRect, ratio: Float, iw: Float, ih: Float,
+    fit: Rect, crop: CropRect, ratio: Float, iw: Float, ih: Float, sizeText: String,
     onChange: (CropRect) -> Unit, onDone: () -> Unit
 ) {
     val cropNow by rememberUpdatedState(crop)
@@ -372,7 +505,10 @@ fun CropOverlay(
                 val th = 48.dp.toPx()
                 val corners = listOf(Offset(l, t), Offset(r, t), Offset(l, b), Offset(r, b))
                 val ci = corners.indexOfFirst { (it - down.position).getDistance() < th }
-                val mode = if (ci >= 0) ci else if (down.position.x in l..r && down.position.y in t..b) 4 else -1
+                // en libre también se puede tirar de un solo lado
+                val sides = listOf(Offset(l, (t + b) / 2), Offset(r, (t + b) / 2), Offset((l + r) / 2, t), Offset((l + r) / 2, b))
+                val si = if (ci < 0 && ratio <= 0f) sides.indexOfFirst { (it - down.position).getDistance() < th * 0.75f } else -1
+                val mode = if (ci >= 0) ci else if (si >= 0) 5 + si else if (down.position.x in l..r && down.position.y in t..b) 4 else -1
                 if (mode < 0) return@awaitEachGesture
                 var cur = c0
                 do {
@@ -395,6 +531,13 @@ fun CropOverlay(
                             nt = (cur.t + dy).coerceIn(0f, 1f - h)
                             nr = nl + w
                             nb = nt + h
+                        } else if (mode >= 5) {
+                            when (mode) {
+                                5 -> nl = nx.coerceAtMost(cur.r - min)
+                                6 -> nr = nx.coerceAtLeast(cur.l + min)
+                                7 -> nt = ny.coerceAtMost(cur.b - min)
+                                else -> nb = ny.coerceAtLeast(cur.t + min)
+                            }
                         } else {
                             if (mode == 0 || mode == 2) nl = nx.coerceAtMost(cur.r - min) else nr = nx.coerceAtLeast(cur.l + min)
                             if (mode == 0 || mode == 1) nt = ny.coerceAtMost(cur.b - min) else nb = ny.coerceAtLeast(cur.t + min)
@@ -447,6 +590,27 @@ fun CropOverlay(
         for ((cx, cy, sx, sy) in listOf(listOf(l, t, 1f, 1f), listOf(r, t, -1f, 1f), listOf(l, b, 1f, -1f), listOf(r, b, -1f, -1f))) {
             drawLine(accent, Offset(cx, cy), Offset(cx + sx * hl, cy), sw)
             drawLine(accent, Offset(cx, cy), Offset(cx, cy + sy * hl), sw)
+        }
+        if (ratio <= 0f) {
+            drawLine(Color.White, Offset(l, (t + b) / 2 - hl / 2), Offset(l, (t + b) / 2 + hl / 2), sw)
+            drawLine(Color.White, Offset(r, (t + b) / 2 - hl / 2), Offset(r, (t + b) / 2 + hl / 2), sw)
+            drawLine(Color.White, Offset((l + r) / 2 - hl / 2, t), Offset((l + r) / 2 + hl / 2, t), sw)
+            drawLine(Color.White, Offset((l + r) / 2 - hl / 2, b), Offset((l + r) / 2 + hl / 2, b), sw)
+        }
+        // cuánto mide lo que queda
+        drawIntoCanvas { canvas ->
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = -0x1
+                textSize = 12.sp.toPx()
+                textAlign = android.graphics.Paint.Align.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            val half = p.measureText(sizeText) / 2 + 10.dp.toPx()
+            val cx = (l + r) / 2
+            val y = (b - 30.dp.toPx()).coerceAtLeast(t + 22.dp.toPx())
+            val back = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xB3000000.toInt() }
+            canvas.nativeCanvas.drawRoundRect(android.graphics.RectF(cx - half, y - 15.sp.toPx(), cx + half, y + 7.sp.toPx()), 12.dp.toPx(), 12.dp.toPx(), back)
+            canvas.nativeCanvas.drawText(sizeText, cx, y, p)
         }
     }
 }

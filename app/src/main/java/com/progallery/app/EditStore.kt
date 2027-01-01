@@ -57,6 +57,13 @@ object EditStore {
         curveG = look.curveG, curveB = look.curveB, hsl = look.hsl
     ).let { base -> NUMBERS.fold(base) { acc, (_, get, set) -> set(acc, get(look)) } }
 
+    private fun marks(list: List<Erase>) = JSONArray().apply {
+        list.forEach { put(JSONObject().put("r", it.r.toDouble()).put("pts", array(it.pts)).put("lasso", it.lasso).put("kind", it.kind)) }
+    }
+
+    private fun JSONObject.marks(name: String) =
+        items(name) { Erase(floats(it.optJSONArray("pts")), it.f("r"), it.optBoolean("lasso"), it.optInt("kind")) }
+
     fun toJson(s: EditState): JSONObject {
         val o = JSONObject()
         NUMBERS.forEach { (name, get, _) -> o.put(name, get(s).toDouble()) }
@@ -73,6 +80,8 @@ object EditStore {
                 put(
                     JSONObject().put("id", t.id).put("text", t.text).put("x", t.x.toDouble()).put("y", t.y.toDouble())
                         .put("size", t.size.toDouble()).put("color", t.color).put("style", t.style).put("back", t.back).put("rot", t.rot.toDouble())
+                        .put("spacing", t.spacing.toDouble()).put("glow", t.glow.toDouble()).put("glowColor", t.glowColor)
+                        .put("alpha", t.alpha.toDouble()).put("backColor", t.backColor).put("behind", t.behind).put("font", t.font)
                 )
             }
         })
@@ -85,13 +94,18 @@ object EditStore {
                     JSONObject().put("id", l.id).put("kind", l.kind).put("x", l.x.toDouble()).put("y", l.y.toDouble()).put("size", l.size.toDouble())
                         .put("brightness", l.brightness.toDouble()).put("contrast", l.contrast.toDouble())
                         .put("saturation", l.saturation.toDouble()).put("warmth", l.warmth.toDouble())
+                        .put("tint", l.tint.toDouble()).put("sharpen", l.sharpen.toDouble()).put("blur", l.blur.toDouble())
+                        .put("marks", marks(l.marks))
                 )
             }
         })
-        o.put("erases", JSONArray().apply { s.erases.forEach { put(JSONObject().put("r", it.r.toDouble()).put("pts", array(it.pts))) } })
+        o.put("erases", marks(s.erases))
+        o.put("outW", s.outW).put("outH", s.outH).put("stampDate", s.stampDate)
         s.cutout?.let { c ->
-            o.put("cutout", JSONObject().put("back", c.back).put("color", c.color).put("photo", c.photo).put("fixes", JSONArray().apply {
-                c.fixes.forEach { put(JSONObject().put("r", it.r.toDouble()).put("keep", it.keep).put("pts", array(it.pts))) }
+            o.put("cutout", JSONObject().put("back", c.back).put("color", c.color).put("photo", c.photo).put("auto", c.auto).put("fixes", JSONArray().apply {
+                c.fixes.forEach {
+                    put(JSONObject().put("r", it.r.toDouble()).put("keep", it.keep).put("lasso", it.lasso).put("tol", it.tol.toDouble()).put("pts", array(it.pts)))
+                }
             }))
         }
         return o
@@ -110,15 +124,26 @@ object EditStore {
             crop = if (crop.size == 4) CropRect(crop[0], crop[1], crop[2], crop[3]) else CropRect(),
             cropRatio = o.optInt("cropRatio"), frame = o.optInt("frame"), frameSize = o.f("frameSize", 1f), caption = o.optString("caption"),
             texts = o.items("texts") {
-                TextItem(it.optLong("id"), it.optString("text"), it.f("x"), it.f("y"), it.f("size"), it.optInt("color"), it.optInt("style"), it.optInt("back"), it.f("rot"))
+                TextItem(
+                    it.optLong("id"), it.optString("text"), it.f("x"), it.f("y"), it.f("size"), it.optInt("color"), it.optInt("style"), it.optInt("back"), it.f("rot"),
+                    it.f("spacing"), it.f("glow"), it.optInt("glowColor", -1), it.f("alpha", 1f), it.optInt("backColor"), it.optBoolean("behind"), it.optString("font")
+                )
             },
             strokes = o.items("strokes") { InkStroke(it.optInt("color"), it.f("width"), floats(it.optJSONArray("pts")), it.optInt("mode"), it.optInt("style")) },
             locals = o.items("locals") {
-                Local(it.optLong("id"), it.optInt("kind"), it.f("x"), it.f("y"), it.f("size"), it.f("brightness"), it.f("contrast"), it.f("saturation"), it.f("warmth"))
+                Local(
+                    it.optLong("id"), it.optInt("kind"), it.f("x"), it.f("y"), it.f("size"), it.f("brightness"), it.f("contrast"), it.f("saturation"), it.f("warmth"),
+                    it.f("tint"), it.f("sharpen"), it.f("blur"), it.marks("marks")
+                )
             },
-            erases = o.items("erases") { Erase(floats(it.optJSONArray("pts")), it.f("r")) },
+            erases = o.marks("erases"),
+            outW = o.optInt("outW"), outH = o.optInt("outH"), stampDate = o.optLong("stampDate"),
             cutout = o.optJSONObject("cutout")?.let { c ->
-                Cutout(c.optInt("back"), c.optInt("color", -1), c.optString("photo"), c.items("fixes") { Fix(floats(it.optJSONArray("pts")), it.f("r"), it.optBoolean("keep")) })
+                Cutout(
+                    c.optInt("back"), c.optInt("color", -1), c.optString("photo"),
+                    c.items("fixes") { Fix(floats(it.optJSONArray("pts")), it.f("r"), it.optBoolean("keep"), it.optBoolean("lasso"), it.f("tol")) },
+                    c.optBoolean("auto", true)
+                )
             }
         )
         return NUMBERS.fold(base) { acc, (name, _, set) -> set(acc, o.f(name)) }
@@ -198,4 +223,30 @@ object EditStore {
             if (o.optLong("size") == File(path).length() && File(source).exists()) source to fromJson(o.getJSONObject("state")) else null
         }
     } catch (e: Exception) { null }
+
+    // ------------------------------------------------------------------ lo que quedó a medias
+
+    private fun draftFile(ctx: Context, path: String) = File(record(ctx, path).path + ".draft")
+
+    /** Cada paso queda anotado: si la app se cierra o se sale sin querer, se puede recuperar. */
+    fun keepDraft(ctx: Context, path: String, source: String, state: EditState) {
+        try {
+            if (state == EditState()) return
+            draftFile(ctx, path).writeText(
+                JSONObject().put("source", source).put("size", File(source).length()).put("state", toJson(state)).toString()
+            )
+        } catch (e: Exception) { android.util.Log.w("ProGallery", "draft", e) }
+    }
+
+    /** (archivo del que se partía, pasos) si quedó algo sin guardar. */
+    fun draft(ctx: Context, path: String): Pair<String, EditState>? = try {
+        val file = draftFile(ctx, path)
+        if (!file.exists()) null else {
+            val o = JSONObject(file.readText())
+            val source = o.getString("source")
+            if (o.optLong("size") == File(source).length()) source to fromJson(o.getJSONObject("state")) else null
+        }
+    } catch (e: Exception) { null }
+
+    fun dropDraft(ctx: Context, path: String) { draftFile(ctx, path).delete() }
 }
