@@ -1,0 +1,142 @@
+=== t_v14
+toque Skip: (957, 144)
+toque layout List: (904, 412)
+toque layout Cinema: (175, 412)
+toque v14: (540, 985)
+toque Edit: (540, 1978)
+herramienta Erase: (597, 2076)
+tras el pincel: magenta 0 amarillo 0 cian 3192
+toque Lasso: (319, 1485)
+tras el lazo: cian 0
+toque Brush: (136, 1497)
+toque Restore: (927, 1485)
+tras devolver: amarillo 2507
+toque Erase: (517, 1485)
+toque Save: (949, 156)
+aviso de tamaño: ['Your copy: 3000 × 4000 px']
+toque Save copy: (540, 1980)
+guardado en menos de 8 s: ['/sdcard/Pictures/Camera/v14_edit.jpg']
+copia: (3000, 4000) magenta 0 cian 0 amarillo 44980 negro (0, 0, 0)
+toque v14: (540, 985)
+toque Edit: (540, 1978)
+herramienta Filters: (90, 2076)
+toque Retro: (121, 1421)
+toque VHS: (384, 1805)
+toque Discard: (839, 1302)
+toque Edit: (540, 1978)
+toque unfinished: (540, 309)
+toque Undo: (201, 156)
+herramienta Filters: (90, 2076)
+toque Retro: (121, 1421)
+fila Disposable: (864, 1805)
+fila Super 8: (1060, 1719)
+fila Light leak: (686, 1719)
+fila Glitch: (936, 1719)
+herramienta Adjust: (260, 2076)
+toque Curves: (759, 1373)
+toque Done: (147, 1395)
+herramienta Crop: (429, 2076)
+toque Size: (150, 1619)
+toque Post 4:5: (697, 1179)
+toque Use: (861, 1374)
+nota de medidas: ['Will be saved at 1080 × 1350 px exactly.']
+toque Free: (387, 1619)
+toque Size: (150, 1619)
+toque Post 4:5: (697, 1179)
+toque Use: (861, 1374)
+toque Save: (949, 156)
+toque Save copy: (540, 1980)
+copia con medidas: /sdcard/Pictures/Camera/v14_edit.jpg (1080, 1350)
+toque v14: (540, 985)
+toque Edit: (540, 1978)
+herramienta Text: (936, 2076)
+toque Add text: (372, 1530)
+toque Effects: (667, 836)
+toque Behind the person: (276, 2100)
+toque Back: (925, 1626)
+toque Done: (935, 144)
+toque Stickers: (799, 1491)
+toque v14: (540, 985)
+toque Edit: (540, 1978)
+herramienta Cut out: (767, 2076)
+toque Magic wand: (591, 1605)
+magenta tras la varita: 0 (antes 2508)
+toque Restore: (525, 1329)
+magenta recuperado: 2520
+toque Done: (807, 1329)
+toque v14: (540, 985)
+toque Edit: (540, 1978)
+herramienta Erase: (597, 2076)
+toque Adjust an area: (719, 1368)
+toque Paint area: (434, 1683)
+toque Color: (578, 1623)
+toque foto_: (364, 1794)
+toque Edit: (540, 1978)
+herramienta Join: (990, 2076)
+toque Join 3: (914, 156)
+toque Border: (756, 1458)
+avisos v14: 01-01 04:47:45.938  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->setAlpha(F)Z (dark greylist, linking)
+01-01 04:47:45.938  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->setScaleY(F)Z (dark greylist, linking)
+01-01 04:47:45.938  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->setElevation(F)Z (dark greylist, linking)
+01-01 04:47:45.938  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->getClipToOutline()Z (dark greylist, linking)
+01-01 04:47:45.938  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->offsetTopAndBottom(I)Z (dark greylist, linking)
+01-01 04:47:45.938  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->setClipToOutline(Z)Z (dark greylist, linking)
+01-01 04:47:45.938  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+01-01 04:47:45.938  6067  6067 I chatty  : uid=10067(com.progallery.app) identical 1 line
+01-01 04:47:45.938  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+01-01 04:47:45.938  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->setRotation(F)Z (dark greylist, linking)
+01-01 04:47:45.938  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+01-01 04:47:45.938  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->setTranslationY(F)Z (dark greylist, linking)
+01-01 04:47:45.938  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->setCameraDistance(F)Z (dark greylist, linking)
+01-01 04:47:45.938  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+01-01 04:47:45.995  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+01-01 04:47:46.521  1823  1859 I ActivityManager: Displayed com.progallery.app/.MainActivity: +777ms
+01-01 04:47:46.526  1683  2220 W SurfaceFlinger: Attempting to set client state on removed layer: Splash Screen com.progallery.app#0
+01-01 04:47:46.526  1683  2220 W SurfaceFlinger: Attempting to destroy on removed layer: Splash Screen com.progallery.app#0
+01-01 04:47:48.523  6067  6067 W .progallery.ap: Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+01-01 04:47:51.585  6067  6094 D ProfileInstaller: Skipping profile installation for com.progallery.app
+01-01 04:47:57.173  6067  6072 I .progallery.ap: JIT allocated 53KB for stack maps of void N.q.o(a3.b5, S.s, int, int, boolean, I.q, int)
+01-01 04:47:57.174  6067  6072 I .progallery.ap: Compiler allocated 9MB to compile void N.q.o(a3.b5, S.s, int, int, boolean, I.q, int)
+01-01 04:48:02.402  6067  6072 I .progallery.ap: JIT allocated 72KB for stack maps of void M2.a.d(a3.b5, a3.u6, I.q, int)
+01-01 04:48:02.404  6067  6072 I .progallery.ap: Compiler allocated 10MB to compile void M2.a.d(a3.b5, a3.u6, I.q, int)
+01-01 04:48:21.148  6067  6072 I .progallery.ap: Compiler allocated 6MB to compile void a3.a0.a(a3.b5, java.util.List, I.q, int)
+
+/sdcard/Pictures/Camera/foto_1.jpg
+/sdcard/Pictures/Camera/foto_10.jpg
+/sdcard/Pictures/Camera/foto_11.jpg
+/sdcard/Pictures/Camera/foto_12.jpg
+/sdcard/Pictures/Camera/foto_17.jpg
+/sdcard/Pictures/Camera/foto_18.jpg
+/sdcard/Pictures/Camera/foto_19.jpg
+/sdcard/Pictures/Camera/foto_2.jpg
+/sdcard/Pictures/Camera/foto_20.jpg
+/sdcard/Pictures/Camera/foto_25.jpg
+/sdcard/Pictures/Camera/foto_26.jpg
+/sdcard/Pictures/Camera/foto_27.jpg
+/sdcard/Pictures/Camera/foto_28.jpg
+/sdcard/Pictures/Camera/foto_3.jpg
+/sdcard/Pictures/Camera/foto_4.jpg
+/sdcard/Pictures/Camera/foto_9.jpg
+/sdcard/Pictures/Camera/video_4.mp4
+/sdcard/Pictures/Camera/video_5.mp4
+/sdcard/Pictures/Screenshots/foto_16.jpg
+/sdcard/Pictures/Screenshots/foto_24.jpg
+/sdcard/Pictures/Screenshots/foto_32.jpg
+/sdcard/Pictures/Screenshots/foto_8.jpg
+/sdcard/Pictures/Vacaciones/foto_13.jpg
+/sdcard/Pictures/Vacaciones/foto_14.jpg
+/sdcard/Pictures/Vacaciones/foto_15.jpg
+/sdcard/Pictures/Vacaciones/foto_21.jpg
+/sdcard/Pictures/Vacaciones/foto_22.jpg
+/sdcard/Pictures/Vacaciones/foto_23.jpg
+/sdcard/Pictures/Vacaciones/foto_29.jpg
+/sdcard/Pictures/Vacaciones/foto_30.jpg
+/sdcard/Pictures/Vacaciones/foto_31.jpg
+/sdcard/Pictures/Vacaciones/foto_5.jpg
+/sdcard/Pictures/Vacaciones/foto_6.jpg
+/sdcard/Pictures/Vacaciones/foto_7.jpg
+/sdcard/Pictures/Videos/video_1.mp4
+/sdcard/Pictures/Videos/video_1.srt
+/sdcard/Pictures/Videos/video_2.mp4
+/sdcard/Pictures/Videos/video_3.mp4
+
