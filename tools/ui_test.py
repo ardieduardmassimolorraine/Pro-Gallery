@@ -594,7 +594,7 @@ def t_editor():
     click("Curves", 3); shot("62h_curvas")
     p = find("Matte")
     if p: swipe(330, p[1] - 140, 330, p[1] - 330, 700, 3); shot("62i_curva_movida")
-    click("Red", 1.5); click("Matte", 2); shot("62i2_mate"); click("Reset", 2)
+    click("Red", 1.5); click("Matte", 2); shot("62i2_mate"); click("Reset", 2); click("Done", 2, has=True)
     click("Mix", 2); click("Saturation", 1.5); regla("Saturation", -450); shot("62j_mezcla")
     click("Auto enhance", 5); shot("62k_auto")
     pestana("Crop"); shot("63_recorte"); click("Perspective", 2); regla("Vertical", 250); shot("63b_perspectiva")
@@ -674,7 +674,157 @@ def t_recorte():
         im = Image.open("copia_persona.png"); note(f"copia: {im.size} {im.mode} alfa {im.getextrema()[-1] if im.mode == 'RGBA' else None}")
         im.thumbnail((900, 900)); im.save("shots/69g_copia.png")
     sh("rm -f /sdcard/Pictures/Camera/persona*")
+    for n in [f] + nuevas:  # que la biblioteca de Android también las olvide
+        sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{n}")
+
+def trazo(puntos, pasos=8):
+    """un dedo que recorre los puntos sin levantarse (para el lazo)"""
+    t = pantalla_tactil()
+    if not t: return
+    dev, mx, my = t
+    ancho, alto = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
+    orden = []
+    def ev(a, b, c): orden.append(f"sendevent {dev} {a} {b} {c}")
+    def en_(x, y): ev(3, 53, int(x * mx / ancho)); ev(3, 54, int(y * my / alto)); ev(3, 58, 50)
+    ev(3, 47, 0); ev(3, 57, 200); en_(*puntos[0]); ev(1, 330, 1); ev(0, 0, 0)
+    for (x0, y0), (x1, y1) in zip(puntos, puntos[1:]):
+        for i in range(1, pasos + 1):
+            en_(x0 + (x1 - x0) * i / pasos, y0 + (y1 - y0) * i / pasos); ev(0, 0, 0)
+    ev(3, 47, 0); ev(3, 57, -1); ev(1, 330, 0); ev(0, 0, 0)
+    open("trazo.sh", "w").write("\n".join(orden) + "\n")
+    adb("push", "trazo.sh", "/data/local/tmp/trazo.sh")
+    sh("sh /data/local/tmp/trazo.sh"); time.sleep(1)
+
+MAGENTA, AMARILLO, CIAN = (255, 0, 255), (255, 230, 0), (0, 230, 255)
+
+def manchas(ruta, color, caja=None):
+    """cuántos puntos de ese color hay y dónde está su centro"""
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(ruta).convert("RGB")).astype(int)
+    m = (np.abs(a - np.array(color)).max(axis=2) < 70)
+    if caja: m[:caja[0]] = False; m[caja[1]:] = False
+    ys, xs = np.nonzero(m)
+    return (len(xs), int(xs.mean()), int(ys.mean())) if len(xs) else (0, 0, 0)
+
+def ver(nombre, color):
+    shot(nombre); return manchas(f"shots/{nombre}.png", color, (150, 1700))
+
+def abrir_v14():
+    click("v14", 4, has=True); click("Edit", 9)
+
+def t_v14():
+    import skimage
+    from PIL import Image, ImageDraw
+    a = Image.open(os.path.join(os.path.dirname(skimage.__file__), "data", "astronaut.png")).convert("RGB")
+    im = Image.new("RGB", (3000, 4000), (0, 0, 0))
+    im.paste(a.resize((2600, 2600), Image.LANCZOS), (200, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((480, 3180, 720, 3420), fill=MAGENTA)
+    d.ellipse((1380, 3180, 1620, 3420), fill=AMARILLO)
+    d.rectangle((2280, 3180, 2520, 3420), fill=CIAN)
+    im.save("v14.jpg", quality=95)
+    f = "/sdcard/Pictures/Camera/v14.jpg"
+    adb("push", "v14.jpg", f)
     sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{f}")
+    time.sleep(3); sh("logcat -c"); fresh(); click("layout List", 3); click("layout Cinema", 3)
+    abrir_v14(); shot("v00_editor")
+
+    # ---- borrar: pincel sobre fondo liso, lazo y devolver
+    pestana("Erase", 3); shot("v01_borrar")
+    m = ver("v02_antes", MAGENTA); y = ver("v02_antes", AMARILLO); c = ver("v02_antes", CIAN)
+    note(f"manchas antes: magenta {m} amarillo {y} cian {c}")
+    swipe(m[1] - 40, m[2], m[1] + 40, m[2], 500, 6)
+    swipe(y[1] - 40, y[2], y[1] + 40, y[2], 500, 6)
+    note(f"tras el pincel: magenta {ver('v03_pincel', MAGENTA)[0]} amarillo {ver('v03_pincel', AMARILLO)[0]}")
+    click("Lasso", 1.5)
+    r = 75
+    trazo([(c[1] - r, c[2] - r), (c[1] + r, c[2] - r), (c[1] + r, c[2] + r), (c[1] - r, c[2] + r), (c[1] - r, c[2] - r)])
+    time.sleep(6); note(f"tras el lazo: cian {ver('v04_lazo', CIAN)[0]}")
+    click("Brush", 1); click("Restore", 1.5)
+    swipe(y[1] - 40, y[2], y[1] + 40, y[2], 500, 5)
+    note(f"tras devolver: amarillo {ver('v05_devolver', AMARILLO)[0]} (antes {y[0]})")
+    click("Erase", 1)
+
+    # ---- guardar: rápido, del tamaño completo e igual a la vista
+    click("Save", 3); shot("v06_guardar"); note(f"aviso de tamaño: {texts('Your copy')}")
+    t0 = time.time(); click("Save copy", 1)
+    nuevas = []
+    while time.time() - t0 < 90 and not nuevas:
+        time.sleep(2); nuevas = sh("find /sdcard/Pictures -name 'v14_edit*'").split()
+    time.sleep(4); note(f"guardado en menos de {time.time() - t0:.0f} s: {nuevas}")
+    for n in nuevas[:1]:
+        adb("pull", n, "copia_v14.jpg")
+        k = Image.open("copia_v14.jpg")
+        note(f"copia: {k.size} magenta {manchas('copia_v14.jpg', MAGENTA)[0]} cian {manchas('copia_v14.jpg', CIAN)[0]} amarillo {manchas('copia_v14.jpg', AMARILLO)[0]} negro {k.convert('RGB').getpixel((600, 3300))}")
+        k.convert("RGB").resize((900, 1200), Image.LANCZOS).save("shots/v07_copia.png")
+
+    # ---- atrás sin querer: se puede recuperar
+    fresh(); abrir_v14()
+    pestana("Filters"); click("Retro", 1.5); shot("v10_retro")
+    y0 = (find("VHS") or (0, 1900))[1]
+    click("VHS", 3); shot("v11_vhs")
+    back(2); shot("v12_atras"); click("Discard", 4)
+    click("v14.jpg", 4) if find("v14.jpg") else None
+    if not find("Auto enhance"): click("Edit", 9)
+    shot("v13_reabierto"); click("unfinished", 4, has=True); shot("v14_recuperado")
+    click("Undo", 3)
+    pestana("Filters"); click("Retro", 1.5)
+    for nombre, foto in [("Disposable", "v15_desechable"), ("Super 8", "v16_super8"), ("Light leak", "v17_fuga"), ("Glitch", "v18_glitch")]:
+        correr(nombre, y0 - 90, 3); shot(f"{foto}")
+
+    # ---- curvas sin tapar la foto
+    pestana("Adjust"); click("Curves", 3); shot("v20_curvas")
+    p = find("Matte")
+    if p: swipe(540, p[1] - 340, 540, p[1] - 480, 700, 2)
+    shot("v21_curva_movida"); click("Done", 2, has=True)
+
+    # ---- recorte con medidas
+    pestana("Crop"); shot("v30_recorte"); click("Size", 2); shot("v31_medidas"); click("Post 4:5", 1.5); click("Use", 3)
+    shot("v32_medidas_puestas"); note(f"nota de medidas: {texts('exactly')}")
+    click("Free", 2); shot("v33_libre")
+    click("Size", 2); click("Post 4:5", 1.5); click("Use", 3)
+    antes = set(sh("find /sdcard/Pictures -name 'v14_edit*'").split())
+    click("Save", 3); click("Save copy", 25)
+    for n in set(sh("find /sdcard/Pictures -name 'v14_edit*'").split()) - antes:
+        adb("pull", n, "copia_med.jpg"); note(f"copia con medidas: {Image.open('copia_med.jpg').size}")
+
+    # ---- texto completo y stickers
+    fresh(); abrir_v14(); pestana("Text"); shot("v40_texto")
+    click("Add text", 2); sh("input text HOLA"); time.sleep(1.5); shot("v41_letra")
+    click("Effects", 1.5)
+    for nombre in ("Spacing", "Glow"):
+        p = find(nombre + "  ", prefix=True)
+        if p: swipe(p[0], p[1] + 90, p[0] + 170, p[1] + 90, 500, 1.5)
+    click("Behind the person", 3); shot("v42_efectos")
+    click("Back", 1.5) if find("Back") else None; shot("v43_fondo")
+    click("Done", 5); shot("v44_puesto")
+    click("Stickers", 2); shot("v45_stickers"); tap(540, 1500, 2); shot("v46_sticker")
+
+    # ---- varita para el fondo
+    fresh(); abrir_v14(); pestana("Cut out"); shot("v50_fondo")
+    click("Magic wand", 3, has=True); shot("v51_varita")
+    m = ver("v51_varita", MAGENTA)
+    tap(m[1] + 90, m[2], 5); shot("v52_negro_quitado")
+    tap(m[1], m[2], 4); shot("v53_magenta_quitado"); note(f"magenta tras la varita: {ver('v53_magenta_quitado', MAGENTA)[0]} (antes {m[0]})")
+    click("Restore", 1.5); tap(m[1], m[2], 4); note(f"magenta recuperado: {ver('v54_recuperado', MAGENTA)[0]}")
+    click("Done", 2, has=True); shot("v55_listo")
+
+    # ---- ajustar una zona pintada
+    fresh(); abrir_v14(); pestana("Erase"); click("Adjust an area", 2); shot("v60_zona")
+    click("Paint area", 1.5); swipe(350, 700, 750, 800, 900, 3); shot("v61_pintada")
+    click("Color", 1.5); p = find("Color  ", prefix=True)
+    if p: swipe(540, p[1] + 90, 990, p[1] + 90, 500, 2)
+    shot("v62_con_color")
+
+    # ---- unir
+    fresh(); click("foto_", 4, True); click("Edit", 6); pestana("Join", 4)
+    tap(540, 500, 1); tap(900, 500, 1); click("Join 3", 5); time.sleep(3); shot("v70_unir")
+    swipe(540, 2000, 540, 1800, 400, 1.5); shot("v71_mas_disenos")
+    click("Border", 2); shot("v72_borde")
+
+    note(f"avisos v14: {avisos()}")
+    sh("rm -f /sdcard/Pictures/Camera/v14*")
 
 def t_unir():
     fresh(); n0 = total()
@@ -799,7 +949,7 @@ def t_barra():
     note(f"la rueda responde con la barra visible: {find('Theme') is not None}")
     shot("94_ajustes_tras_deslizar")
 
-for test in [t_inicio, t_secciones, t_presentacion, t_mover, t_portada, t_foto, t_video, t_pistas, t_doblaje, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_recorte, t_unir, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
+for test in [t_inicio, t_secciones, t_presentacion, t_mover, t_portada, t_foto, t_video, t_pistas, t_doblaje, t_disenos, t_albumes, t_boveda, t_buscar, t_organizar, t_ajustes, t_vistas, t_papelera, t_seleccion, t_editor, t_recorte, t_v14, t_unir, t_tamano, t_renombrar, t_fondo, t_conectar, t_duplicados, t_ancho, t_p30, t_barra]:
     # para repetir solo algunas pruebas: tools/solo.txt con sus nombres
     if os.path.exists("tools/solo.txt") and test.__name__ not in open("tools/solo.txt").read().split(): continue
     note(f"=== {test.__name__}")
