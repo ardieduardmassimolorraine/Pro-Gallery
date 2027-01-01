@@ -1,0 +1,21 @@
+archivos indexados: 5000
+Row: 0 _id=12
+Row: 1 _id=13
+5076 nombres en Pictures
+abrir app: peor congelamiento 0 cuadros, total 0; cuadros 14, lentos 14 (100.00%), p50 53ms, p90 550ms, p99 600ms
+abrir buscador (1): peor congelamiento 0 cuadros, total 0; cuadros 5, lentos 5 (100.00%), p50 150ms, p90 150ms, p99 150ms
+escribir en el buscador (1): peor congelamiento 0 cuadros, total 0; cuadros 32, lentos 8 (25.00%), p50 11ms, p90 44ms, p99 48ms
+abrir buscador (2): peor congelamiento 0 cuadros, total 0; cuadros 6, lentos 6 (100.00%), p50 61ms, p90 85ms, p99 85ms
+escribir en el buscador (2): peor congelamiento 0 cuadros, total 0; cuadros 30, lentos 4 (13.33%), p50 11ms, p90 23ms, p99 69ms
+ir a videos: peor congelamiento 0 cuadros, total 0; cuadros 247, lentos 247 (100.00%), p50 32ms, p90 46ms, p99 57ms
+deslizar videos: peor congelamiento 0 cuadros, total 0; cuadros 209, lentos 209 (100.00%), p50 48ms, p90 93ms, p99 117ms
+ir a álbumes: peor congelamiento 0 cuadros, total 0; cuadros 11, lentos 11 (100.00%), p50 40ms, p90 250ms, p99 300ms
+deslizar álbumes: peor congelamiento 0 cuadros, total 0; cuadros 56, lentos 56 (100.00%), p50 53ms, p90 73ms, p99 150ms
+volver a galería: peor congelamiento 0 cuadros, total 0; cuadros 2, lentos 2 (100.00%), p50 69ms, p90 69ms, p99 69ms
+deslizar galería: peor congelamiento 0 cuadros, total 0; cuadros 104, lentos 104 (100.00%), p50 57ms, p90 77ms, p99 93ms
+12 cambios de sección seguidos: peor congelamiento 0 cuadros, total 0; cuadros 60, lentos 51 (85.00%), p50 36ms, p90 57ms, p99 81ms
+memoria: 110416 KB
+primera entrada a videos: peor congelamiento 0 cuadros, total 0; cuadros 96, lentos 96 (100.00%), p50 32ms, p90 48ms, p99 85ms
+primera entrada a álbumes: peor congelamiento 0 cuadros, total 0; cuadros 10, lentos 10 (100.00%), p50 44ms, p90 300ms, p99 300ms
+primera entrada a favoritos: peor congelamiento 0 cuadros, total 0; cuadros 2, lentos 2 (100.00%), p50 48ms, p90 48ms, p99 48ms
+abrir ajustes: peor congelamiento 0 cuadros, total 0; cuadros 3, lentos 3 (100.00%), p50 61ms, p90 121ms, p99 121ms

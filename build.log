@@ -1,0 +1,168 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:checkKotlinGradlePluginConfigurationErrors
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugResValues
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:parseDebugLocalResources
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:javaPreCompileDebug
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :app:generateDebugAndroidTestResValues
+> Task :app:extractProguardFiles
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:buildKotlinToolingMetadata
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:checkReleaseAarMetadata
+> Task :app:generateReleaseResValues
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources
+> Task :app:processDebugManifestForPackage
+> Task :app:packageReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:parseReleaseLocalResources
+> Task :app:javaPreCompileRelease
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:processReleaseManifestForPackage
+> Task :app:mergeReleaseResources
+> Task :app:mergeReleaseNativeLibs
+> Task :app:processDebugResources
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:mergeReleaseArtProfile
+> Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libonnxruntime.so, libonnxruntime4j_jni.so.
+
+> Task :app:processReleaseResources
+> Task :app:mergeReleaseAssets
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:processApplicationManifestReleaseForBundle
+> Task :app:bundleReleaseResources
+> Task :app:collectReleaseDependencies
+> Task :app:sdkReleaseDependencyData
+> Task :app:compressReleaseAssets
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:compileDebugKotlin
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/AlbumGrid.kt:55:36 Parameter 'p' is never used
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Collage.kt:288:40 Variable 'last' initializer is redundant
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Collage.kt:440:20 Name shadowed: list
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Edit.kt:1098:103 'WEBP' is deprecated. Deprecated in Java
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/EditorPanels.kt:522:163 'RotateLeft: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.RotateLeft
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/EditorPanels.kt:523:163 'RotateRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.RotateRight
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/EditorScreen.kt:434:39 'Undo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Undo
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/EditorScreen.kt:435:39 'Redo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Redo
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/EditorTools.kt:397:5 Parameter 'step' is never used
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Grid.kt:201:57 Parameter 'accent' is never used
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Home.kt:232:114 'ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Home.kt:380:34 'DriveFileMove: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.DriveFileMove
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Home.kt:500:39 'DriveFileMove: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.DriveFileMove
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Layouts.kt:30:61 'ViewQuilt: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ViewQuilt
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Layouts.kt:33:60 'ViewList: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ViewList
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Layouts.kt:44:62 'ViewQuilt: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ViewQuilt
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Layouts.kt:45:61 'ViewList: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ViewList
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Layouts.kt:53:62 'ViewQuilt: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ViewQuilt
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Layouts.kt:55:61 'ViewList: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ViewList
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Organize.kt:229:63 'Undo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Undo
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Organize.kt:356:29 Condition 'cur != null' is always 'true'
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Organize.kt:359:41 Unnecessary safe call on a non-null receiver of type Media?
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Organize.kt:502:70 'VolumeOff: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeOff
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Organize.kt:502:99 'VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeUp
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Retouch.kt:174:32 Parameter 'hole' is never used
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Search.kt:125:73 'ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Settings.kt:64:39 'ViewQuilt: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ViewQuilt
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/VideoPage.kt:386:99 'VolumeOff: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeOff
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/VideoPage.kt:386:128 'VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeUp
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Viewer.kt:434:28 'DriveFileMove: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.DriveFileMove
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Viewer.kt:449:32 'VolumeOff: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeOff
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Viewer.kt:455:28 'OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Viewer.kt:517:73 'ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Wallpaper.kt:96:26 Variable 'scale' is never used
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Wallpaper.kt:115:32 'ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack
+
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/AlbumGrid.kt:55:36 Parameter 'p' is never used
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Collage.kt:288:40 Variable 'last' initializer is redundant
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Collage.kt:440:20 Name shadowed: list
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Edit.kt:1098:103 'WEBP' is deprecated. Deprecated in Java
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/EditorPanels.kt:522:163 'RotateLeft: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.RotateLeft
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/EditorPanels.kt:523:163 'RotateRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.RotateRight
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/EditorScreen.kt:434:39 'Undo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Undo
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/EditorScreen.kt:435:39 'Redo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Redo
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/EditorTools.kt:397:5 Parameter 'step' is never used
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Grid.kt:201:57 Parameter 'accent' is never used
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Home.kt:232:114 'ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Home.kt:380:34 'DriveFileMove: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.DriveFileMove
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Home.kt:500:39 'DriveFileMove: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.DriveFileMove
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Layouts.kt:30:61 'ViewQuilt: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ViewQuilt
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Layouts.kt:33:60 'ViewList: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ViewList
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Layouts.kt:44:62 'ViewQuilt: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ViewQuilt
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Layouts.kt:45:61 'ViewList: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ViewList
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Layouts.kt:53:62 'ViewQuilt: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ViewQuilt
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Layouts.kt:55:61 'ViewList: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ViewList
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Organize.kt:229:63 'Undo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Undo
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Organize.kt:356:29 Condition 'cur != null' is always 'true'
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Organize.kt:359:41 Unnecessary safe call on a non-null receiver of type Media?
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Organize.kt:502:70 'VolumeOff: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeOff
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Organize.kt:502:99 'VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeUp
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Retouch.kt:174:32 Parameter 'hole' is never used
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Search.kt:125:73 'ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Settings.kt:64:39 'ViewQuilt: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ViewQuilt
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/VideoPage.kt:386:99 'VolumeOff: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeOff
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/VideoPage.kt:386:128 'VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeUp
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Viewer.kt:434:28 'DriveFileMove: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.DriveFileMove
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Viewer.kt:449:32 'VolumeOff: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.VolumeOff
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Viewer.kt:455:28 'OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Viewer.kt:517:73 'ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Wallpaper.kt:96:26 Variable 'scale' is never used
+w: file:///home/runner/work/Pro-Gallery/Pro-Gallery/app/src/main/java/com/progallery/app/Wallpaper.kt:115:32 'ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack
+
+> Task :app:compileDebugJavaWithJavac NO-SOURCE
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:generateDebugLintReportModel
+> Task :app:generateDebugAndroidTestLintModel
+> Task :app:generateDebugUnitTestLintModel
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:mergeReleaseGeneratedProguardFiles
+> Task :app:processReleaseJavaRes
+> Task :app:mergeReleaseJavaResource
+> Task :app:lintAnalyzeDebugAndroidTest
+> Task :app:lintAnalyzeDebugUnitTest
+> Task :app:lintAnalyzeDebug
+> Task :app:minifyReleaseWithR8
+> Task :app:lintReportDebug
+> Task :app:lintDebug
+> Task :app:compileReleaseArtProfile
+> Task :app:shrinkReleaseRes
+> Task :app:optimizeReleaseResources
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798778054600.json
+
+BUILD SUCCESSFUL in 3m 13s
+75 actionable tasks: 75 executed
