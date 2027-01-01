@@ -737,7 +737,7 @@ fun DrawPanel(ui: EditorUi, hasStrokes: Boolean, onMode: (Int) -> Unit, onClear:
                     contentAlignment = Alignment.Center
                 ) { Box(Modifier.size(dot.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)) }
             }
-            Chip(tr("Erase all", "Borrar todo"), false, hasStrokes, onClear)
+            Chip(tr("Erase all", "Borrar todo"), false, hasStrokes, onClick = onClear)
         }
     }
 }
