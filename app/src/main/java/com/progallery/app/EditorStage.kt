@@ -57,6 +57,7 @@ private const val LOUPE = 2.4f
  * La foto con todo encima, pintada al momento, y los gestos de la herramienta elegida.
  * Dos dedos acercan y mueven la foto. Mientras se pinta con el dedo aparece una lupa.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun Stage(
     layers: Layers, st: EditState, ui: EditorUi, plain: Bitmap?, whole: Bitmap?, original: Bitmap, realSize: Pair<Int, Int>, comparing: Boolean,
@@ -380,7 +381,14 @@ fun Stage(
                                     else {
                                         finger = ch.position
                                         if (drawNow && isShape(mode) && live.size > 1) live[1] = ch.position
-                                        else if (live.isEmpty() || (ch.position - live.last()).getDistance() > 3f) live.add(ch.position)
+                                        else {
+                                            // Android junta varios movimientos en un solo aviso: se toman todos,
+                                            // así el trazo no se corta en esquinas aunque el teléfono vaya ocupado
+                                            if (!(drawNow && isShape(mode))) for (h in ch.historical) {
+                                                if (live.isEmpty() || (h.position - live.last()).getDistance() > 3f) live.add(h.position)
+                                            }
+                                            if (live.isEmpty() || (ch.position - live.last()).getDistance() > 3f) live.add(ch.position)
+                                        }
                                     }
                                     ch.consume()
                                 }

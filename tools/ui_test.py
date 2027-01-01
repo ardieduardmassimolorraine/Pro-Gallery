@@ -689,7 +689,7 @@ def trazo(puntos, pasos=8):
     ev(3, 47, 0); ev(3, 57, 200); en_(*puntos[0]); ev(1, 330, 1); ev(0, 0, 0)
     for (x0, y0), (x1, y1) in zip(puntos, puntos[1:]):
         for i in range(1, pasos + 1):
-            en_(x0 + (x1 - x0) * i / pasos, y0 + (y1 - y0) * i / pasos); ev(0, 0, 0)
+            en_(x0 + (x1 - x0) * i / pasos, y0 + (y1 - y0) * i / pasos); ev(0, 0, 0); orden.append("sleep 0.03")
     ev(3, 47, 0); ev(3, 57, -1); ev(1, 330, 0); ev(0, 0, 0)
     open("trazo.sh", "w").write("\n".join(orden) + "\n")
     adb("push", "trazo.sh", "/data/local/tmp/trazo.sh")
@@ -713,6 +713,22 @@ def ver(nombre, color):
 def abrir_v14():
     click("v14", 4, has=True); click("Edit", 9)
 
+def geometria(nombre):
+    """dónde quedó la foto de prueba en la pantalla (el aviso puede taparle la parte de abajo)"""
+    import numpy as np
+    from PIL import Image
+    shot(nombre)
+    a = np.asarray(Image.open(f"shots/{nombre}.png").convert("RGB")).astype(int)
+    m = a.max(axis=2) < 8
+    m[:230] = False; m[1300:] = False
+    ys, xs = np.nonzero(m)
+    izq, arriba, k = xs.min(), ys.min(), (xs.max() + 1 - xs.min()) / 3000
+    return lambda x, y: (int(izq + x * k), int(arriba + y * k))
+
+def borrar_copias_v14():
+    for n in sh("find /sdcard/Pictures -name 'v14_edit*'").splitlines():
+        sh(f"rm '{n}'"); sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{n}'")
+
 def t_v14():
     import skimage
     from PIL import Image, ImageDraw
@@ -732,18 +748,19 @@ def t_v14():
 
     # ---- borrar: pincel sobre fondo liso, lazo y devolver
     pestana("Erase", 3); shot("v01_borrar")
-    m = ver("v02_antes", MAGENTA); y = ver("v02_antes", AMARILLO); c = ver("v02_antes", CIAN)
-    note(f"manchas antes: magenta {m} amarillo {y} cian {c}")
-    swipe(m[1] - 40, m[2], m[1] + 40, m[2], 500, 6)
-    swipe(y[1] - 40, y[2], y[1] + 40, y[2], 500, 6)
-    note(f"tras el pincel: magenta {ver('v03_pincel', MAGENTA)[0]} amarillo {ver('v03_pincel', AMARILLO)[0]}")
+    en = geometria("v02_antes")
+    m, y, c = en(600, 3300), en(1500, 3300), en(2400, 3300)
+    r = en(760, 3300)[0] - m[0]
+    swipe(m[0] - r, m[1], m[0] + r, m[1], 500, 6)
+    swipe(y[0] - r, y[1], y[0] + r, y[1], 500, 6)
+    note(f"tras el pincel: magenta {ver('v03_pincel', MAGENTA)[0]} amarillo {ver('v03_pincel', AMARILLO)[0]} cian {ver('v03_pincel', CIAN)[0]}")
     click("Lasso", 1.5)
-    r = 75
-    trazo([(c[1] - r, c[2] - r), (c[1] + r, c[2] - r), (c[1] + r, c[2] + r), (c[1] - r, c[2] + r), (c[1] - r, c[2] - r)])
+    r2 = int(r * 1.5)
+    trazo([(c[0] - r2, c[1] - r2), (c[0] + r2, c[1] - r2), (c[0] + r2, c[1] + r2), (c[0] - r2, c[1] + r2), (c[0] - r2, c[1] - r2)])
     time.sleep(6); note(f"tras el lazo: cian {ver('v04_lazo', CIAN)[0]}")
     click("Brush", 1); click("Restore", 1.5)
-    swipe(y[1] - 40, y[2], y[1] + 40, y[2], 500, 5)
-    note(f"tras devolver: amarillo {ver('v05_devolver', AMARILLO)[0]} (antes {y[0]})")
+    swipe(y[0] - r, y[1], y[0] + r, y[1], 500, 5)
+    note(f"tras devolver: amarillo {ver('v05_devolver', AMARILLO)[0]}")
     click("Erase", 1)
 
     # ---- guardar: rápido, del tamaño completo e igual a la vista
@@ -760,12 +777,11 @@ def t_v14():
         k.convert("RGB").resize((900, 1200), Image.LANCZOS).save("shots/v07_copia.png")
 
     # ---- atrás sin querer: se puede recuperar
-    fresh(); abrir_v14()
+    borrar_copias_v14(); fresh(); abrir_v14()
     pestana("Filters"); click("Retro", 1.5); shot("v10_retro")
     y0 = (find("VHS") or (0, 1900))[1]
     click("VHS", 3); shot("v11_vhs")
     back(2); shot("v12_atras"); click("Discard", 4)
-    click("v14.jpg", 4) if find("v14.jpg") else None
     if not find("Auto enhance"): click("Edit", 9)
     shot("v13_reabierto"); click("unfinished", 4, has=True); shot("v14_recuperado")
     click("Undo", 3)
@@ -784,10 +800,10 @@ def t_v14():
     shot("v32_medidas_puestas"); note(f"nota de medidas: {texts('exactly')}")
     click("Free", 2); shot("v33_libre")
     click("Size", 2); click("Post 4:5", 1.5); click("Use", 3)
-    antes = set(sh("find /sdcard/Pictures -name 'v14_edit*'").split())
     click("Save", 3); click("Save copy", 25)
-    for n in set(sh("find /sdcard/Pictures -name 'v14_edit*'").split()) - antes:
-        adb("pull", n, "copia_med.jpg"); note(f"copia con medidas: {Image.open('copia_med.jpg').size}")
+    for n in sh("find /sdcard/Pictures -name 'v14_edit*'").splitlines()[:1]:
+        adb("pull", n, "copia_med.jpg"); note(f"copia con medidas: {n} {Image.open('copia_med.jpg').size}")
+    borrar_copias_v14()
 
     # ---- texto completo y stickers
     fresh(); abrir_v14(); pestana("Text"); shot("v40_texto")
@@ -804,10 +820,11 @@ def t_v14():
     # ---- varita para el fondo
     fresh(); abrir_v14(); pestana("Cut out"); shot("v50_fondo")
     click("Magic wand", 3, has=True); shot("v51_varita")
-    m = ver("v51_varita", MAGENTA)
-    tap(m[1] + 90, m[2], 5); shot("v52_negro_quitado")
-    tap(m[1], m[2], 4); shot("v53_magenta_quitado"); note(f"magenta tras la varita: {ver('v53_magenta_quitado', MAGENTA)[0]} (antes {m[0]})")
-    click("Restore", 1.5); tap(m[1], m[2], 4); note(f"magenta recuperado: {ver('v54_recuperado', MAGENTA)[0]}")
+    en = geometria("v51_varita")
+    m = en(600, 3300); antes = ver("v51_varita", MAGENTA)[0]
+    tap(*en(1050, 3700), 5); shot("v52_negro_quitado")
+    tap(*m, 4); note(f"magenta tras la varita: {ver('v53_magenta_quitado', MAGENTA)[0]} (antes {antes})")
+    click("Restore", 1.5); tap(*m, 4); note(f"magenta recuperado: {ver('v54_recuperado', MAGENTA)[0]}")
     click("Done", 2, has=True); shot("v55_listo")
 
     # ---- ajustar una zona pintada
@@ -824,7 +841,8 @@ def t_v14():
     click("Border", 2); shot("v72_borde")
 
     note(f"avisos v14: {avisos()}")
-    sh("rm -f /sdcard/Pictures/Camera/v14*")
+    borrar_copias_v14(); sh("rm -f /sdcard/Pictures/Camera/v14*")
+    sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{f}")
 
 def t_unir():
     fresh(); n0 = total()

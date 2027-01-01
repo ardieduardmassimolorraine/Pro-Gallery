@@ -122,12 +122,12 @@ private fun fitCrop(ratio: Float, iw: Float, ih: Float): CropRect {
 }
 
 @Composable
-private fun Chip(text: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+private fun Chip(text: String, on: Boolean, enabled: Boolean = true, small: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier.clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(enabled = enabled) { onClick() }.padding(horizontal = 13.dp, vertical = 7.dp).alpha(if (enabled) 1f else 0.4f)
+            .clickable(enabled = enabled) { onClick() }.padding(horizontal = if (small) 10.dp else 13.dp, vertical = 7.dp).alpha(if (enabled) 1f else 0.4f)
     ) {
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+        Text(text, fontSize = if (small) 12.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -568,25 +568,27 @@ fun RetouchPanel(ui: EditorUi, st: EditState, onApply: (EditState) -> Unit, onLi
             ui.zoneTool = -1
         }
         if (ui.retouchTab == 0) {
-            Toggles {
-                item { Chip(tr("Brush", "Pincel"), !ui.eraseLasso) { ui.eraseLasso = false } }
-                item { Chip(tr("Lasso", "Lazo"), ui.eraseLasso) { ui.eraseLasso = true } }
-                item { Divide() }
-                item { Chip(tr("Erase", "Borrar"), ui.eraseKind == ERASE_OBJECT) { ui.eraseKind = ERASE_OBJECT } }
-                item { Chip(tr("Smooth", "Liso"), ui.eraseKind == ERASE_SMOOTH) { ui.eraseKind = ERASE_SMOOTH } }
-                item { Chip(tr("Restore", "Devolver"), ui.eraseKind == ERASE_RESTORE) { ui.eraseKind = ERASE_RESTORE } }
+            // las cinco opciones tienen que verse de una vez en un teléfono angosto
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Chip(tr("Brush", "Pincel"), !ui.eraseLasso, small = true) { ui.eraseLasso = false }
+                Chip(tr("Lasso", "Lazo"), ui.eraseLasso, small = true) { ui.eraseLasso = true }
+                Box(Modifier.width(1.dp).height(22.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                Chip(tr("Erase", "Borrar"), ui.eraseKind == ERASE_OBJECT, small = true) { ui.eraseKind = ERASE_OBJECT }
+                Chip(tr("Smooth", "Liso"), ui.eraseKind == ERASE_SMOOTH, small = true) { ui.eraseKind = ERASE_SMOOTH }
+                Chip(tr("Restore", "Devolver"), ui.eraseKind == ERASE_RESTORE, small = true) { ui.eraseKind = ERASE_RESTORE }
             }
             if (ui.eraseLasso) Box(Modifier.height(60.dp), contentAlignment = Alignment.Center) {
                 Note(tr("Draw around something: everything inside is selected.", "Rodea algo con el dedo: se selecciona todo lo de dentro."))
             } else BrushSlider(ui)
-            Note(
+            // sin nada borrado, una explicación; después, ese sitio es para deshacerlo todo
+            if (st.erases.isEmpty()) Note(
                 when (ui.eraseKind) {
-                    ERASE_SMOOTH -> tr("Fills with the surrounding color. Best on walls, sky or black.", "Rellena con el color de alrededor. Ideal en pared, cielo o negro.")
-                    ERASE_RESTORE -> tr("Paint to bring the original photo back there.", "Pinta para que ahí vuelva la foto original.")
-                    else -> tr("Select it and it disappears. Works offline.", "Selecciónalo y desaparece. Sin internet.")
+                    ERASE_SMOOTH -> tr("Fills with the surrounding color: walls, sky, black.", "Rellena con el color de alrededor: pared, cielo, negro.")
+                    ERASE_RESTORE -> tr("Paint to bring the original back there.", "Pinta para que vuelva la foto original.")
+                    else -> tr("Select it and it disappears. Offline.", "Selecciónalo y desaparece. Sin internet.")
                 }
             )
-            if (st.erases.isNotEmpty()) Chip(tr("Bring back everything", "Devolver todo"), false) { onApply(st.copy(erases = emptyList())) }
+            else Chip(tr("Bring back everything", "Devolver todo"), false) { onApply(st.copy(erases = emptyList())) }
         } else ZonePanel(ui, st, onApply, onLive, onCommit)
     }
 }
