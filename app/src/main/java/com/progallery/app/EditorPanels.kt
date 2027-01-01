@@ -511,7 +511,7 @@ fun CropPanel(ui: EditorUi, st: EditState, photo: Bitmap?, onApply: (EditState) 
                     }
                 }
                 Note(
-                    if (st.outW > 0) tr("It will be saved at exactly ${st.outW} × ${st.outH} px. Move the frame to choose the part.", "Se guardará a ${st.outW} × ${st.outH} px exactos. Mueve el marco para elegir la parte.")
+                    if (st.outW > 0) tr("Will be saved at ${st.outW} × ${st.outH} px exactly.", "Se guardará a ${st.outW} × ${st.outH} px exactos.")
                     else if (st.cropRatio == 0) tr("Free: drag any corner or side.", "Libre: arrastra cualquier esquina o lado.")
                     else tr("Drag the frame or its corners.", "Arrastra el marco o sus esquinas.")
                 )
