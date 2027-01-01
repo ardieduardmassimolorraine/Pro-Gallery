@@ -1,0 +1,142 @@
+=== t_v14
+toque Skip: (957, 144)
+toque layout List: (904, 412)
+toque layout Cinema: (175, 412)
+toque v14: (540, 985)
+toque Edit: (540, 1978)
+herramienta Erase: (597, 2076)
+tras el pincel: magenta 0 amarillo 0 cian 3192
+toque Lasso: (319, 1485)
+tras el lazo: cian 3192
+toque Brush: (136, 1497)
+toque Restore: (927, 1485)
+tras devolver: amarillo 2507
+toque Erase: (517, 1485)
+toque Save: (949, 156)
+aviso de tamaño: ['Your copy: 3000 × 4000 px']
+toque Save copy: (540, 1980)
+guardado en menos de 8 s: ['/sdcard/Pictures/Camera/v14_edit.jpg']
+copia: (3000, 4000) magenta 0 cian 57597 amarillo 44980 negro (0, 0, 0)
+toque v14: (540, 985)
+toque Edit: (540, 1978)
+herramienta Filters: (90, 2076)
+toque Retro: (121, 1421)
+toque VHS: (384, 1805)
+toque Discard: (839, 1302)
+toque Edit: (540, 1978)
+toque unfinished: (540, 309)
+toque Undo: (201, 156)
+herramienta Filters: (90, 2076)
+toque Retro: (121, 1421)
+fila Disposable: (864, 1805)
+fila Super 8: (1060, 1719)
+fila Light leak: (962, 1719)
+fila Glitch: (936, 1719)
+herramienta Adjust: (260, 2076)
+toque Curves: (759, 1373)
+toque Done: (147, 1395)
+herramienta Crop: (429, 2076)
+toque Size: (150, 1619)
+toque Post 4:5: (697, 1179)
+toque Use: (861, 1374)
+nota de medidas: ['Will be saved at 1080 × 1350 px exactly.']
+toque Free: (387, 1619)
+toque Size: (150, 1619)
+toque Post 4:5: (697, 1179)
+toque Use: (861, 1374)
+toque Save: (949, 156)
+toque Save copy: (540, 1980)
+copia con medidas: /sdcard/Pictures/Camera/v14_edit.jpg (1080, 1350)
+toque v14: (540, 985)
+toque Edit: (540, 1978)
+herramienta Text: (936, 2076)
+toque Add text: (372, 1530)
+toque Effects: (667, 836)
+toque Behind the person: (276, 2100)
+toque Back: (925, 1626)
+toque Done: (935, 144)
+toque Stickers: (799, 1491)
+toque v14: (540, 985)
+toque Edit: (540, 1978)
+herramienta Cut out: (767, 2076)
+toque Magic wand: (591, 1605)
+magenta tras la varita: 0 (antes 2508)
+toque Restore: (525, 1329)
+magenta recuperado: 2519
+toque Done: (807, 1329)
+toque v14: (540, 985)
+toque Edit: (540, 1978)
+herramienta Erase: (597, 2076)
+toque Adjust an area: (719, 1368)
+toque Paint area: (434, 1683)
+toque Color: (578, 1623)
+toque foto_: (364, 1794)
+toque Edit: (540, 1978)
+herramienta Join: (990, 2076)
+toque Join 3: (914, 156)
+toque Border: (756, 1458)
+avisos v14: 01-01 04:45:48.313  1907  6272 I ActivityManager: Force stopping com.progallery.app appid=10116 user=0: from pid 6589
+01-01 04:45:48.313  1907  6272 I ActivityManager: Killing 6277:com.progallery.app/u0a116 (adj 0): stop com.progallery.app
+01-01 04:45:48.314  1907  6272 W ActivityTaskManager: Force removing ActivityRecord{c767f40 u0 com.progallery.app/.MainActivity t9 f}: app died, no saved state
+01-01 04:45:48.343  1907  6272 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.progallery.app/.MainActivity} from uid 2000
+01-01 04:45:48.450  1907  1934 I ActivityManager: Start proc 6597:com.progallery.app/u0a116 for activity {com.progallery.app/com.progallery.app.MainActivity}
+01-01 04:45:48.456  6597  6597 W .progallery.ap: Unexpected CPU variant for X86 using defaults: x86_64
+01-01 04:45:48.555  1907  1932 I ActivityTaskManager: Displayed com.progallery.app/.MainActivity: +40ms
+01-01 04:45:48.540  6597  6597 W RenderThread: type=1400 audit(0.0:641): avc: denied { write } for name="property_service" dev="tmpfs" ino=228 scontext=u:r:untrusted_app:s0:c116,c256,c512,c768 tcontext=u:object_r:property_socket:s0 tclass=sock_file permissive=0 app=com.progallery.app
+01-01 04:45:53.743  6597  6628 D ProfileInstaller: Skipping profile installation for com.progallery.app
+01-01 04:46:04.524  6597  6603 I .progallery.ap: Compiler allocated 10MB to compile void M2.a.d(a3.b5, a3.u6, I.q, int)
+01-01 04:46:04.775  6597  6608 I .progallery.ap: NativeAlloc concurrent copying GC freed 58364(2655KB) AllocSpace objects, 4(108KB) LOS objects, 49% free, 4292KB/8585KB, paused 619us total 118.010ms
+01-01 04:46:31.787  6597  6608 I .progallery.ap: NativeAlloc concurrent copying GC freed 11526(417KB) AllocSpace objects, 10(1096KB) LOS objects, 37% free, 10MB/16MB, paused 2.730ms total 137.430ms
+01-01 04:46:32.214  6597  6608 I .progallery.ap: NativeAlloc concurrent copying GC freed 21811(759KB) AllocSpace objects, 12(1920KB) LOS objects, 37% free, 10MB/16MB, paused 754us total 116.308ms
+01-01 04:46:34.243  1907  2151 I ActivityManager: Force stopping com.progallery.app appid=10116 user=0: from pid 6900
+01-01 04:46:34.243  1907  2151 I ActivityManager: Killing 6597:com.progallery.app/u0a116 (adj 0): stop com.progallery.app
+01-01 04:46:34.244  1907  2151 W ActivityTaskManager: Force removing ActivityRecord{74f1ebb u0 com.progallery.app/.MainActivity t10 f}: app died, no saved state
+01-01 04:46:34.285  1907  2680 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.progallery.app/.MainActivity} from uid 2000
+01-01 04:46:34.363  1907  1934 I ActivityManager: Start proc 6909:com.progallery.app/u0a116 for activity {com.progallery.app/com.progallery.app.MainActivity}
+01-01 04:46:34.368  6909  6909 W .progallery.ap: Unexpected CPU variant for X86 using defaults: x86_64
+01-01 04:46:34.430  1907  1932 I ActivityTaskManager: Displayed com.progallery.app/.MainActivity: +30ms
+01-01 04:46:34.400  6909  6909 W RenderThread: type=1400 audit(0.0:690): avc: denied { write } for name="property_service" dev="tmpfs" ino=228 scontext=u:r:untrusted_app:s0:c116,c256,c512,c768 tcontext=u:object_r:property_socket:s0 tclass=sock_file permissive=0 app=com.progallery.app
+01-01 04:46:40.358  6909  6940 D ProfileInstaller: Skipping profile installation for com.progallery.app
+01-01 04:46:45.164  6909  6915 I .progallery.ap: Compiler allocated 9877KB to compile void N.q.o(a3.b5, S.s, int, int, boolean, I.q, int)
+01-01 04:46:50.584  6909  6915 I .progallery.ap: Compiler allocated 10MB to compile void M2.a.d(a3.b5, a3.u6, I.q, int)
+01-01 04:47:08.971  6909  6915 I .progallery.ap: Compiler allocated 6055KB to compile void a3.a0.a(a3.b5, java.util.List, I.q, int)
+
+/sdcard/Pictures/Camera/foto_1.jpg
+/sdcard/Pictures/Camera/foto_10.jpg
+/sdcard/Pictures/Camera/foto_11.jpg
+/sdcard/Pictures/Camera/foto_12.jpg
+/sdcard/Pictures/Camera/foto_17.jpg
+/sdcard/Pictures/Camera/foto_18.jpg
+/sdcard/Pictures/Camera/foto_19.jpg
+/sdcard/Pictures/Camera/foto_2.jpg
+/sdcard/Pictures/Camera/foto_20.jpg
+/sdcard/Pictures/Camera/foto_25.jpg
+/sdcard/Pictures/Camera/foto_26.jpg
+/sdcard/Pictures/Camera/foto_27.jpg
+/sdcard/Pictures/Camera/foto_28.jpg
+/sdcard/Pictures/Camera/foto_3.jpg
+/sdcard/Pictures/Camera/foto_4.jpg
+/sdcard/Pictures/Camera/foto_9.jpg
+/sdcard/Pictures/Camera/video_4.mp4
+/sdcard/Pictures/Camera/video_5.mp4
+/sdcard/Pictures/Screenshots/foto_16.jpg
+/sdcard/Pictures/Screenshots/foto_24.jpg
+/sdcard/Pictures/Screenshots/foto_32.jpg
+/sdcard/Pictures/Screenshots/foto_8.jpg
+/sdcard/Pictures/Vacaciones/foto_13.jpg
+/sdcard/Pictures/Vacaciones/foto_14.jpg
+/sdcard/Pictures/Vacaciones/foto_15.jpg
+/sdcard/Pictures/Vacaciones/foto_21.jpg
+/sdcard/Pictures/Vacaciones/foto_22.jpg
+/sdcard/Pictures/Vacaciones/foto_23.jpg
+/sdcard/Pictures/Vacaciones/foto_29.jpg
+/sdcard/Pictures/Vacaciones/foto_30.jpg
+/sdcard/Pictures/Vacaciones/foto_31.jpg
+/sdcard/Pictures/Vacaciones/foto_5.jpg
+/sdcard/Pictures/Vacaciones/foto_6.jpg
+/sdcard/Pictures/Vacaciones/foto_7.jpg
+/sdcard/Pictures/Videos/video_1.mp4
+/sdcard/Pictures/Videos/video_1.srt
+/sdcard/Pictures/Videos/video_2.mp4
+/sdcard/Pictures/Videos/video_3.mp4
+
