@@ -265,7 +265,8 @@ fun TextComposer(item: TextItem, onCancel: () -> Unit, onDone: (TextItem) -> Uni
                 ) { Text(name, color = if (tab == i) Color(0xFF121216) else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
             }
         }
-        Column(Modifier.fillMaxWidth().height(150.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
+        // la pestaña de efectos lleva más cosas y necesita más alto
+        Column(Modifier.fillMaxWidth().height(if (tab == 2) 204.dp else 150.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
             @Composable
             fun pill(name: String, on: Boolean, face: FontFamily? = null, onClick: () -> Unit) {
                 Box(

@@ -383,7 +383,7 @@ fun CollageScreen(vm: GalleryVM, items: List<Media>) {
             }
         }
 
-        Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(218.dp), contentAlignment = Alignment.Center) {
             when (tab) {
                 // los diseños en cuadrícula: se ven varios a la vez y se desliza hacia abajo para ver el resto
                 0 -> LazyVerticalGrid(
